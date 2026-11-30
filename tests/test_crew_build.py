@@ -32,6 +32,12 @@ def test_tools_have_no_web_for_offline_agents(monkeypatch):
         assert not any("scrape" in n.lower() or "search the internet" in n.lower() for n in names), (key, names)
 
 
+def test_friendly_errors_hide_raw_payloads():
+    raw = Exception("Error code: 429 - {'error': {'message': 'Rate limit exceeded: free-models-per-day'}, 'user_id': 'user_x'}")
+    msg = crew_mod.friendly_error(raw)
+    assert "rate limit" in msg and "user_x" not in msg
+
+
 def test_event_outputs_are_structured(isolated_outputs):
     from adam_tender.dry_run import run_dry
     res = run_dry()

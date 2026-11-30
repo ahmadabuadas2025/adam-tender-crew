@@ -251,6 +251,20 @@ def _tender_input(file: str | None, tender: Tender | None) -> tuple[str, str, st
     return json.dumps({"file": Path(file).name, "text": text}, ensure_ascii=False), hint, Path(file).name
 
 
+def friendly_error(e: Exception) -> str:
+    """Short, plain message for the dashboard; the full error stays in the server log."""
+    text = str(e)
+    if "429" in text or "rate limit" in text.lower():
+        hint = " OpenRouter's free models allow about 50 requests a day." if "free-models-per-day" in text else ""
+        return ("The language model's rate limit was reached." + hint +
+                " Try again after the daily reset, add credits or another key, or use a dry run.")
+    if "404" in text and "model" in text.lower():
+        return "The model in .env is not available. Pick another model (it must support tool calling)."
+    if "401" in text or "authentication" in text.lower() or "api key" in text.lower():
+        return "The API key in .env was refused. Check the key."
+    return f"Run failed: {text[:240]}"
+
+
 def run_live(file: str | None = None, tender: Tender | None = None, run: RunLog | None = None) -> dict:
     """Run the 7-agent crew on one tender. Writes a package to outputs/pending/ (or rejected/)."""
     settings.ensure_dirs()
@@ -259,8 +273,10 @@ def run_live(file: str | None = None, tender: Tender | None = None, run: RunLog 
         try:
             return _run_live(run, file, tender)
         except Exception as e:  # noqa: BLE001 - logged for the dashboard, then re-raised
-            run.emit("error", f"Run failed: {e}", agent=run.active_agent)
-            run.emit("run_finished", f"Run failed: {e}", status="error")
+            msg = friendly_error(e)
+            run.write_text("error.txt", str(e))
+            run.emit("error", msg, agent=run.active_agent)
+            run.emit("run_finished", msg, status="error")
             raise
 
 

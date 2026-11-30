@@ -75,7 +75,8 @@ def run(file: Optional[str] = typer.Option(None, help="Tender file in tenders/in
         except NoLLMConfigured as e:
             con.print(f"[red]{e}[/red]"); raise typer.Exit(1)
         except Exception as e:  # noqa: BLE001 - continue with the next tender
-            con.print(f"[red]Run failed for {job}: {e}[/red]")
+            from .crew import friendly_error
+            con.print(f"[red]{friendly_error(e)}[/red] (full error in the run's error.txt)")
 
 
 @app.command("list")
