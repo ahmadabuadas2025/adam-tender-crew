@@ -62,7 +62,7 @@ def min_days_to_prepare() -> int:
 # Every provider the crew can use. Free tiers have daily limits, so the crew walks this chain:
 # when one provider runs out mid-run, the stage is retried on the next one.
 PROVIDERS: dict[str, dict] = {
-    "groq": {"key_env": "GROQ_API_KEY", "model_env": "GROQ_MODEL", "default_model": "llama-3.3-70b-versatile",
+    "groq": {"key_env": "GROQ_API_KEY", "model_env": "GROQ_MODEL", "default_model": "openai/gpt-oss-120b",
              "prefix": "openai/", "base_url": "https://api.groq.com/openai/v1",
              "signup": "https://console.groq.com/keys"},
     "gemini": {"key_env": "GEMINI_API_KEY", "model_env": "GEMINI_MODEL", "default_model": "gemini-flash-lite-latest",
