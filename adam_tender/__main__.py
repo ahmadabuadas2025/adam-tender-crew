@@ -120,11 +120,28 @@ def reject(package_id: str, by: str = typer.Option(..., "--by"), reason: str = t
 
 
 @app.command()
-def web(port: int = typer.Option(8765), host: str = typer.Option("127.0.0.1")) -> None:
+def web(port: int = typer.Option(8765), host: str = typer.Option("127.0.0.1"),
+        open_browser: bool = typer.Option(True, "--open/--no-open", help="Open the dashboard in your browser")) -> None:
     """Open the dashboard: watch the agents work, read packages, approve or reject."""
+    import socket
+    import threading
+    import webbrowser
+
     import uvicorn
-    con.print(f"Dashboard on http://{host}:{port}")
-    uvicorn.run("adam_tender.web.app:app", host=host, port=port, log_level="warning")
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        if s.connect_ex((host, port)) == 0:
+            con.print(f"[yellow]Port {port} is already in use.[/yellow] The dashboard may already be running: "
+                      f"open http://{host}:{port}\nOr start another copy with: python -m adam_tender web --port {port + 1}")
+            raise typer.Exit(1)
+
+    from .web.app import app as web_app  # import errors show here, not inside uvicorn
+    url = f"http://{host}:{port}"
+    con.print(f"[green]Dashboard starting on {url}[/green]  (keep this window open; press Ctrl+C to stop)")
+    if open_browser:
+        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+    uvicorn.run(web_app, host=host, port=port, log_level="info")
+    con.print("Dashboard stopped.")
 
 
 if __name__ == "__main__":
