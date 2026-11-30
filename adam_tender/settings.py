@@ -59,27 +59,63 @@ def min_days_to_prepare() -> int:
     return int(pricing_rules()["scoring"]["min_days_to_prepare"])
 
 
-def llm_settings(kind: str = "main") -> dict:
-    """Which LLM to use. Returns {} when no key is configured.
+# Every provider the crew can use. Free tiers have daily limits, so the crew walks this chain:
+# when one provider runs out mid-run, the stage is retried on the next one.
+PROVIDERS: dict[str, dict] = {
+    "groq": {"key_env": "GROQ_API_KEY", "model_env": "GROQ_MODEL", "default_model": "llama-3.3-70b-versatile",
+             "prefix": "openai/", "base_url": "https://api.groq.com/openai/v1",
+             "signup": "https://console.groq.com/keys"},
+    "gemini": {"key_env": "GEMINI_API_KEY", "model_env": "GEMINI_MODEL", "default_model": "gemini-flash-lite-latest",
+               "prefix": "openai/", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+               "signup": "https://aistudio.google.com/apikey"},
+    "openrouter": {"key_env": "OPENROUTER_API_KEY", "model_env": "OPENROUTER_MODEL",
+                   "default_model": "nvidia/nemotron-3-ultra-550b-a55b:free", "prefix": "openrouter/",
+                   "base_url": "https://openrouter.ai/api/v1", "signup": "https://openrouter.ai/keys"},
+    "cerebras": {"key_env": "CEREBRAS_API_KEY", "model_env": "CEREBRAS_MODEL", "default_model": "gpt-oss-120b",
+                 "prefix": "cerebras/", "base_url": None, "signup": "https://cloud.cerebras.ai"},
+    "anthropic": {"key_env": "ANTHROPIC_API_KEY", "model_env": "MODEL", "default_model": "claude-sonnet-5-5",
+                  "prefix": "anthropic/", "base_url": None, "signup": "https://console.anthropic.com"},
+    "ollama": {"key_env": None, "model_env": "OLLAMA_MODEL", "default_model": None, "prefix": "ollama/",
+               "base_url": None, "signup": "https://ollama.com/download"},
+}
+DEFAULT_CHAIN = "groq,gemini,openrouter,cerebras,anthropic,ollama"
 
-    LLM_PROVIDER=openrouter uses OPENROUTER_API_KEY + OPENROUTER_MODEL.
-    Otherwise Anthropic is used with ANTHROPIC_API_KEY + MODEL (SCOUT_MODEL for the scout).
-    """
-    provider = (os.getenv("LLM_PROVIDER") or "").strip().lower()
-    if not provider:
-        provider = "anthropic" if os.getenv("ANTHROPIC_API_KEY") else (
-            "openrouter" if os.getenv("OPENROUTER_API_KEY") else "")
-    if provider == "openrouter" and os.getenv("OPENROUTER_API_KEY"):
-        model = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
-        return {
-            "provider": "openrouter",
-            "model": f"openrouter/{model}",
-            "api_key": os.getenv("OPENROUTER_API_KEY"),
-            "base_url": "https://openrouter.ai/api/v1",
-        }
-    if provider == "anthropic" and os.getenv("ANTHROPIC_API_KEY"):
-        model = os.getenv("MODEL", "anthropic/claude-sonnet-5-5")
-        if kind == "scout" and os.getenv("SCOUT_MODEL"):
-            model = os.getenv("SCOUT_MODEL")
-        return {"provider": "anthropic", "model": model, "api_key": os.getenv("ANTHROPIC_API_KEY")}
-    return {}
+
+def _clean(value: str | None) -> str:
+    v = (value or "").strip()
+    return "" if v.startswith("#") or v.lower() in ("", "none", "your-key-here") else v
+
+
+def llm_candidates(kind: str = "main") -> list[dict]:
+    """Configured providers in fallback order (LLM_PROVIDERS, else LLM_PROVIDER first, else DEFAULT_CHAIN)."""
+    order = os.getenv("LLM_PROVIDERS") or DEFAULT_CHAIN
+    first = _clean(os.getenv("LLM_PROVIDER")).lower()
+    names = [n.strip().lower() for n in order.split(",") if n.strip()]
+    if first and first in names:
+        names.remove(first)
+        names.insert(0, first)
+    out = []
+    for name in names:
+        p = PROVIDERS.get(name)
+        if not p:
+            continue
+        key = _clean(os.getenv(p["key_env"])) if p["key_env"] else "ollama"
+        model = _clean(os.getenv(p["model_env"])) or p["default_model"]
+        if name == "anthropic" and kind == "scout" and _clean(os.getenv("SCOUT_MODEL")):
+            model = _clean(os.getenv("SCOUT_MODEL"))
+        if not key or not model:
+            continue
+        if name == "ollama" and not _clean(os.getenv("OLLAMA_MODEL")):
+            continue  # local models only when the user names one
+        model = model.split("/", 1)[1] if name == "anthropic" and model.startswith("anthropic/") else model
+        cfg = {"provider": name, "model": p["prefix"] + model, "api_key": key}
+        if p["base_url"]:
+            cfg["base_url"] = p["base_url"]
+        out.append(cfg)
+    return out
+
+
+def llm_settings(kind: str = "main") -> dict:
+    """The first configured provider, or {} when no key is set."""
+    c = llm_candidates(kind)
+    return c[0] if c else {}

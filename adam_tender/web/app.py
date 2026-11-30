@@ -16,7 +16,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .. import approval, events, settings
+from .. import approval, discovery, events, settings
 from ..package import PACKAGE_FILES
 
 STATIC = Path(__file__).parent / "static"
@@ -68,42 +68,99 @@ def overview() -> dict:
         cfg = yaml.safe_load(f)
     agents = [{"key": k, "name": name, "role": cfg[k]["role"], "goal": " ".join(cfg[k]["goal"].split()),
                "tools": cfg[k].get("tools", [])} for k, name in events.AGENTS]
-    inbox = [{"name": p.name, "size": p.stat().st_size, "sample": p.name.upper().startswith("SAMPLE")}
-             for p in sorted(settings.INBOX.iterdir()) if p.is_file()]
-    llm = settings.llm_settings()
+    inbox = [{"name": p.name, "size": p.stat().st_size}
+             for p in sorted(settings.INBOX.iterdir()) if p.is_file() and not p.name.startswith(".")]
+    chain = [{"provider": c["provider"], "model": c["model"]} for c in settings.llm_candidates()]
     counts = {s: len(approval.list_packages(s)) for s in ("pending", "approved", "rejected")}
-    return {"agents": agents, "inbox": inbox, "llm": {"provider": llm.get("provider"), "model": llm.get("model")},
-            "counts": counts, "today": settings.today().isoformat()}
+    store = discovery.load_store()
+    return {"agents": agents, "inbox": inbox, "llm": chain, "counts": counts, "today": settings.today().isoformat(),
+            "opportunities": {"updated": store.get("updated"), "days": store.get("days"),
+                              "count": len(discovery.list_opportunities())}}
 
 
-@app.post("/api/runs")
-def start_run(payload: dict = Body(...)) -> dict:
-    file = Path(str(payload.get("file") or "")).name
-    mode = payload.get("mode", "dry")
-    pace = float(payload.get("pace", 0.9))
-    if not file or not (settings.INBOX / file).is_file():
-        raise HTTPException(400, "Choose a file from the inbox")
-    if mode == "live" and not settings.llm_settings():
-        raise HTTPException(400, "No LLM key in .env. Use a dry run, or add ANTHROPIC_API_KEY or OPENROUTER_API_KEY.")
-    run = events.RunLog(mode, label=file)
-
+def _background(run: events.RunLog, fn) -> dict:
     def work() -> None:
         try:
-            if mode == "live":
-                from ..crew import run_live
-                run_live(file=file, run=run)
-            else:
-                from ..dry_run import run_dry
-                run_dry(file, pace=max(0.0, min(pace, 3.0)), run=run)
+            fn()
         except Exception as e:  # noqa: BLE001 - the run log already holds the error event
             if not any(ev["type"] == "run_finished" for ev in events.read_events(run.run_id)):
-                run.emit("error", f"Run failed: {e}")
-                run.emit("run_finished", f"Run failed: {e}", status="error")
+                from ..crew import friendly_error
+                run.emit("error", friendly_error(e))
+                run.emit("run_finished", friendly_error(e), status="error")
 
     t = threading.Thread(target=work, daemon=True, name=f"run-{run.run_id}")
     _threads[run.run_id] = t
     t.start()
     return {"run_id": run.run_id}
+
+
+def _start_crew(file: str) -> dict:
+    if not settings.llm_candidates():
+        raise HTTPException(400, "No LLM key in .env. Add GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY.")
+    run = events.RunLog("live", label=file)
+
+    def go() -> None:
+        from ..crew import run_live
+        run_live(file=file, run=run)
+    return _background(run, go)
+
+
+@app.post("/api/runs")
+def start_run(payload: dict = Body(...)) -> dict:
+    file = Path(str(payload.get("file") or "")).name
+    if not file or not (settings.INBOX / file).is_file():
+        raise HTTPException(400, "Choose a file from the inbox")
+    return _start_crew(file)
+
+
+@app.post("/api/discover")
+def start_discover(payload: dict = Body(...)) -> dict:
+    days = int(payload.get("days", 7))
+    if days not in discovery.WINDOWS:
+        raise HTTPException(400, "days must be 1, 7 or 30")
+    busy = [k for k, t in _threads.items() if "discover" in k and t.is_alive()]
+    if busy:
+        return {"run_id": busy[0], "already_running": True}
+    run = events.RunLog("discover", label=f"Opportunity search, last {days} day{'s' if days > 1 else ''}")
+    return _background(run, lambda: discovery.discover(days, run=run))
+
+
+@app.get("/api/opportunities")
+def opportunities(tier: str = "medium", hidden: bool = False) -> dict:
+    store = discovery.load_store()
+    items = discovery.list_opportunities(include_hidden=hidden, min_tier=tier if tier in ("high", "medium", "low") else "medium")
+    for i in items:
+        i.pop("excerpt", None)
+        if i.get("closes"):
+            from datetime import date as _d
+            i["days_left"] = (_d.fromisoformat(i["closes"]) - settings.today()).days
+    return {"updated": store.get("updated"), "days": store.get("days"), "since": store.get("since"),
+            "total_in_window": store.get("total_in_window"), "items": items}
+
+
+@app.post("/api/opportunities/{oid}/hide")
+def hide_opportunity(oid: str, payload: dict = Body(default={})) -> dict:
+    try:
+        return discovery.set_status(_safe(oid), "new" if payload.get("undo") else "hidden")
+    except KeyError:
+        raise HTTPException(404, "No such opportunity")
+
+
+@app.post("/api/opportunities/{oid}/run")
+def run_opportunity(oid: str) -> dict:
+    try:
+        path = discovery.to_inbox(_safe(oid))
+    except KeyError:
+        raise HTTPException(404, "No such opportunity")
+    res = _start_crew(path.name)
+    discovery.set_status(oid, "run", run_id=res["run_id"], inbox_file=path.name)
+    return res | {"file": path.name}
+
+
+@app.post("/api/llm/check")
+def llm_check() -> list[dict]:
+    from ..crew import check_providers
+    return check_providers()
 
 
 @app.get("/api/runs")

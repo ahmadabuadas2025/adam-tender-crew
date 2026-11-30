@@ -13,3 +13,5 @@ tenders/found/*
 !tenders/found/.gitkeep
 .playwright-mcp/
 *.egg-info/
+tenders/inbox/*
+!tenders/inbox/.gitkeep

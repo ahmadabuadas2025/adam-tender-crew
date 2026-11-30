@@ -1,7 +1,8 @@
 """Tests 1 and 2: pricing formula and missing costs."""
 import pytest
 
-from adam_tender.tools.pricing import SAMPLE_PRICE_LIST, calculate_quote
+from adam_tender.tools.pricing import calculate_quote
+from tests.dry_run_pipeline import SAMPLE_PRICE_LIST
 
 
 def test_formula_on_known_inputs():

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from adam_tender import approval, logic
-from adam_tender.dry_run import run_dry
+from tests.dry_run_pipeline import run_dry
 from adam_tender.package import PACKAGE_FILES
 
 ROOT = Path(__file__).resolve().parent.parent

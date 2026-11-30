@@ -5,7 +5,6 @@ Nothing here submits, emails or uploads. Approval moves a folder and prints the 
 """
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 from typing import Optional
@@ -30,45 +29,60 @@ def _print_result(res: dict) -> None:
         con.print(f"Run log: outputs/runs/{res['run_id']}/")
 
 
-@app.command("dry-run")
-def dry_run(file: str = typer.Option("SAMPLE_tvtc_ev_lab.md", help="Tender file in tenders/inbox/"),
-            pace: float = typer.Option(0.0, help="Seconds of pause per step, for watching")) -> None:
-    """Run the whole flow without an LLM on the sample tender (fake prices)."""
-    from .dry_run import run_dry
-    _print_result(run_dry(file, pace=pace))
-
-
 @app.command()
-def scout(days: Optional[int] = typer.Option(None, help="Look back this many days (default TENDER_LOOKBACK_DAYS)")) -> None:
-    """Search sources with the Scout agent and save a TenderList to tenders/found/."""
-    from .crew import NoLLMConfigured, run_scout
-    try:
-        path = run_scout(days)
-    except NoLLMConfigured as e:
-        con.print(f"[red]{e}[/red]"); raise typer.Exit(1)
-    data = json.loads(path.read_text(encoding="utf-8"))
-    con.print(f"Found {len(data['tenders'])} tender(s). Saved to {path}")
-    con.print(f"Next: python -m adam_tender run --found {path.name}")
+def find(days: int = typer.Option(7, help="Published in the last 1, 7 or 30 days"),
+         show_all: bool = typer.Option(False, "--all", help="Also list less relevant tenders")) -> None:
+    """Find open Saudi tenders and score them for T-TECKS equipment. Free: no LLM is used."""
+    from . import discovery
+    if days not in discovery.WINDOWS:
+        con.print("Use --days 1, 7 or 30."); raise typer.Exit(1)
+    con.print(f"Searching tenders published in the last {days} day(s). The first 7/30-day search reads a few "
+              f"hundred public pages and can take several minutes; later searches reuse the cache.")
+    store = discovery.discover(days)
+    items = discovery.list_opportunities(min_tier="low" if show_all else "medium")
+    t = Table(title=f"{len(items)} opportunities ({store['total_in_window']} tenders read)")
+    for col in ("Score", "Ref", "Title", "Buyer", "Published", "Closes"):
+        t.add_column(col)
+    for i in items[:60]:
+        t.add_row(f"{i['score']} {i['tier']}", i["ref"], (i.get("title") or "")[:60], (i.get("buyer") or "")[:30],
+                  str(i.get("published")), f"{i.get('closes')} ({i.get('days_left')}d)")
+    con.print(t)
+    con.print("Run the crew on one: python -m adam_tender run --opportunity <Ref>")
+
+
+@app.command("check-llm")
+def check_llm() -> None:
+    """Send one short request to each configured model provider and report which work."""
+    from .crew import check_providers
+    rows = check_providers()
+    if not rows:
+        con.print("[red]No model keys in .env.[/red] Add GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY.")
+        raise typer.Exit(1)
+    for r in rows:
+        mark = "[green]working[/green]" if r["ok"] else f"[red]{r['message']}[/red]"
+        con.print(f"{r['provider']:<11} {r['model']:<55} {mark}")
 
 
 @app.command()
 def run(file: Optional[str] = typer.Option(None, help="Tender file in tenders/inbox/"),
         all_inbox: bool = typer.Option(False, "--all-inbox", help="Run every file in tenders/inbox/"),
-        found: Optional[str] = typer.Option(None, help="TenderList JSON in tenders/found/ from the scout command")) -> None:
+        opportunity: Optional[str] = typer.Option(None, help="Reference number from the find command")) -> None:
     """Run the 7-agent crew (needs an LLM key) and write packages to outputs/pending/."""
     from .crew import NoLLMConfigured, run_live
-    from .schemas import TenderList
     jobs: list[dict] = []
     if file:
         jobs.append({"file": file})
     if all_inbox:
         jobs += [{"file": p.name} for p in sorted(settings.INBOX.iterdir()) if p.is_file() and p.suffix.lower() in
                  (".md", ".txt", ".pdf", ".docx")]
-    if found:
-        tl = TenderList.model_validate_json((settings.FOUND / Path(found).name).read_text(encoding="utf-8"))
-        jobs += [{"tender": t} for t in tl.tenders]
+    if opportunity:
+        from . import discovery
+        try:
+            jobs.append({"file": discovery.to_inbox(opportunity).name})
+        except KeyError:
+            con.print(f"No opportunity {opportunity}. Run `python -m adam_tender find` first."); raise typer.Exit(1)
     if not jobs:
-        con.print("Give --file, --all-inbox or --found."); raise typer.Exit(1)
+        con.print("Give --file, --all-inbox or --opportunity."); raise typer.Exit(1)
     for job in jobs:
         try:
             _print_result(run_live(**job))

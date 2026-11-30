@@ -39,7 +39,7 @@ def test_friendly_errors_hide_raw_payloads():
 
 
 def test_event_outputs_are_structured(isolated_outputs):
-    from adam_tender.dry_run import run_dry
+    from tests.dry_run_pipeline import run_dry
     res = run_dry()
     lines = (isolated_outputs / "runs" / res["run_id"] / "events.jsonl").read_text(encoding="utf-8").splitlines()
     finished = [json.loads(l) for l in lines if '"agent_finished"' in l]

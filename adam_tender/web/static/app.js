@@ -23,31 +23,55 @@ function show(view) {
   if (location.hash !== `#${view}`) history.replaceState(null, "", `#${view}`);
   if (view === "packages") loadPackages();
   if (view === "catalog") loadCatalog();
+  if (view === "opps") loadOpps();
 }
+const VIEWS = ["opps", "relay", "packages", "catalog"];
 $$(".tab").forEach((t) => t.addEventListener("click", () => show(t.dataset.view)));
 window.addEventListener("hashchange", () => {
   const v = location.hash.slice(1);
-  if (["relay", "packages", "catalog"].includes(v) && $(`#view-${v}`).hidden) show(v);
+  if (VIEWS.includes(v) && $(`#view-${v}`).hidden) show(v);
 });
 
 /* ---------------- relay ---------------- */
 async function init() {
   S.overview = await api("/api/overview");
-  const { llm, inbox, counts } = S.overview;
-  $("#llm").innerHTML = llm.model
-    ? `<b>${esc(llm.provider)}</b>${esc(llm.model.split("/").slice(-1)[0])}`
-    : `<b>No model key</b>Dry runs only`;
-  $("#live-note").textContent = llm.model ? `Each agent reasons with ${llm.model.split("/").slice(-1)[0]}. Takes a few minutes.` : "Add an API key to .env to enable.";
-  $('input[value="live"]').disabled = !llm.model;
-  $("#inbox").innerHTML = inbox.map((f, i) => `
-    <label class="file"><input type="radio" name="file" value="${esc(f.name)}" ${i === 0 || f.name === "SAMPLE_tvtc_ev_lab.md" ? "checked" : ""}>
-      <span><b>${esc(f.name)}</b><small>${f.name.includes("scam") ? "Fictional scam, to watch the verifier stop it" : f.sample ? "Fictional sample tender" : `${Math.ceil(f.size / 1024)} KB`}</small></span></label>`).join("") || `<p class="empty">Drop tender files into tenders/inbox/.</p>`;
+  const { llm, counts } = S.overview;
+  const short = (m) => m.split("/").slice(-1)[0];
+  $("#llm").innerHTML = llm.length
+    ? `<b>${esc(llm[0].provider)}${llm.length > 1 ? ` +${llm.length - 1} fallback${llm.length > 2 ? "s" : ""}` : ""}</b>${esc(short(llm[0].model))}`
+    : `<b>No model key</b>Add one to .env`;
+  $("#chain").innerHTML = llm.map((c) => `<li data-provider="${esc(c.provider)}"><b>${esc(c.provider)}</b> <span class="muted">${esc(short(c.model))}</span> <span class="chk"></span></li>`).join("")
+    || `<li class="empty">No model keys in .env. Add GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY.</li>`;
+  drawInbox();
   setCount(counts.pending);
   drawTrack();
   await loadRuns();
   const hash = location.hash.slice(1);
-  show(["relay", "packages", "catalog"].includes(hash) ? hash : "relay");
+  show(VIEWS.includes(hash) ? hash : "opps");
 }
+
+function drawInbox(selected) {
+  const inbox = S.overview.inbox;
+  $("#inbox").innerHTML = inbox.map((f, i) => `
+    <label class="file"><input type="radio" name="file" value="${esc(f.name)}" ${(selected ? f.name === selected : i === 0) ? "checked" : ""}>
+      <span><b>${esc(f.name)}</b><small>${Math.ceil(f.size / 1024)} KB</small></span></label>`).join("")
+    || `<p class="empty">The inbox is empty. Pick a tender on the Opportunities tab, or drop a tender file (pdf, docx, md, txt) into tenders/inbox/.</p>`;
+  $("#go").disabled = !inbox.length;
+}
+
+$("#check-llm").addEventListener("click", async () => {
+  const btn = $("#check-llm");
+  btn.disabled = true; btn.textContent = "Checking…";
+  $$("#chain .chk").forEach((c) => { c.textContent = "…"; c.className = "chk"; });
+  try {
+    const res = await api("/api/llm/check", { method: "POST" });
+    res.forEach((r) => {
+      const c = $(`#chain li[data-provider="${r.provider}"] .chk`);
+      if (c) { c.textContent = r.ok ? "Working" : r.message; c.className = `chk ${r.ok ? "ok" : "bad"}`; }
+    });
+  } catch (e) { $("#go-error").textContent = e.message; $("#go-error").hidden = false; }
+  btn.disabled = false; btn.textContent = "Check models";
+});
 
 function setCount(n) {
   const c = $("#pending-count");
@@ -82,7 +106,7 @@ async function loadRuns() {
     return `<li><button data-run="${esc(r.run_id)}" aria-current="${r.run_id === S.runId}">
       <i class="dot ${esc(st)}"></i>
       <span><span class="r-name">${esc(r.label || r.run_id)}</span>
-      <span class="r-meta">${esc(r.mode === "live" ? "Live" : r.mode === "dry" ? "Dry run" : human(r.mode))}, ${esc(r.started ? new Date(r.started).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "")}</span></span>
+      <span class="r-meta">${esc(r.mode === "live" ? "Crew run" : r.mode === "discover" ? "Search" : human(r.mode))}, ${esc(r.started ? new Date(r.started).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "")}</span></span>
     </button></li>`;
   }).join("") || `<li class="empty">No runs yet.</li>`;
   $$("#runs button").forEach((b) => b.addEventListener("click", () => attach(b.dataset.run)));
@@ -90,12 +114,11 @@ async function loadRuns() {
 
 $("#go").addEventListener("click", async () => {
   const file = $('input[name="file"]:checked')?.value;
-  const mode = $('input[name="mode"]:checked').value;
   const err = $("#go-error");
   err.hidden = true;
   try {
     $("#go").disabled = true;
-    const { run_id } = await api("/api/runs", { method: "POST", body: JSON.stringify({ file, mode, pace: 0.9 }) });
+    const { run_id } = await api("/api/runs", { method: "POST", body: JSON.stringify({ file }) });
     attach(run_id);
     loadRuns();
   } catch (e) {
@@ -157,10 +180,13 @@ function handle(ev, replay) {
   const d = ev.data || {};
   switch (ev.type) {
     case "run_started":
-      S.live = d.mode === "live";
-      $("#dossier-title").textContent = d.file || "Tender search";
-      $("#dossier-status").textContent = S.live ? `Live agents with ${d.model || "the model"}` : "Dry run: rules and tools only, fake prices";
+      $("#dossier-title").textContent = d.file || "Opportunity search";
+      $("#dossier-status").textContent = d.model ? `Agents use ${d.model}${d.chain && d.chain.includes("→") ? `, falling back to ${d.chain.split(" → ").slice(1).join(", ")}` : ""}` : "";
       feed(ev, "", ev.message);
+      break;
+    case "provider_switch":
+      feed(ev, "finished warn", ev.message);
+      $("#dossier-status").textContent = `Switched to ${d.to_provider} (${d.model})`;
       break;
     case "agent_started": {
       const k = desk(ev.agent); if (!k) break;
@@ -303,13 +329,118 @@ const RENDER = {
 
 $("#show-tools").addEventListener("change", (e) => document.body.classList.toggle("hide-tools", !e.target.checked));
 
+/* ---------------- opportunities ---------------- */
+let oppDays = 7;
+let findTimer = null;
+$$(".win button").forEach((b) => b.addEventListener("click", () => {
+  oppDays = Number(b.dataset.days);
+  $$(".win button").forEach((x) => x.setAttribute("aria-checked", x === b));
+}));
+$("#opp-all").addEventListener("change", loadOpps);
+$("#opp-hidden").addEventListener("change", loadOpps);
+
+const fmtDate = (iso) => iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "—";
+
+async function loadOpps() {
+  const tier = $("#opp-all").checked ? "low" : "medium";
+  const data = await api(`/api/opportunities?tier=${tier}&hidden=${$("#opp-hidden").checked}`);
+  if (data.updated) {
+    const when = new Date(data.updated).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    $("#opp-summary").textContent = `Last search ${when}: ${data.total_in_window ?? "?"} tenders published since ${fmtDate(data.since)}. Showing ${data.items.length} ${tier === "low" ? "" : "relevant "}open tender${data.items.length === 1 ? "" : "s"}.`;
+  } else {
+    $("#opp-summary").textContent = "";
+  }
+  $("#opps").innerHTML = data.items.map((o) => {
+    const t = o.tier === "high" ? "ok" : o.tier === "medium" ? "warn" : "info";
+    const left = o.days_left == null ? "" : o.days_left <= 0 ? "Closes today" : `Closes in ${o.days_left} day${o.days_left === 1 ? "" : "s"}`;
+    const urgent = o.days_left != null && o.days_left < 10;
+    const ran = o.status === "run";
+    return `<li class="opp ${o.status === "hidden" ? "is-hidden" : ""}">
+      <div class="o-score ${t}" title="Relevance to T-TECKS training equipment"><b>${esc(o.score)}</b><span>${o.tier === "high" ? "Strong" : o.tier === "medium" ? "Possible" : "Weak"}</span></div>
+      <div class="o-body">
+        <h3 dir="auto" lang="ar">${esc(o.title)}</h3>
+        <p class="o-buyer" dir="auto">${esc(o.buyer || "Buyer not stated")}</p>
+        <p class="o-meta"><span>Ref ${esc(o.ref)}</span><span>Published ${esc(fmtDate(o.published))}</span>
+          <span class="${urgent ? "urgent" : ""}">${esc(left)}</span>
+          ${o.document_fee_sar ? `<span>Documents ${esc(o.document_fee_sar)} SAR</span>` : ""}
+          ${o.activity ? `<span dir="auto">${esc(o.activity)}</span>` : ""}</p>
+        ${o.matched_words?.length ? `<p class="o-words">Matched: ${o.matched_words.map((w) => `<span dir="auto">${esc(w)}</span>`).join("")}</p>` : ""}
+      </div>
+      <div class="o-actions">
+        ${ran && o.run_id ? `<button class="ghost" data-open-run="${esc(o.run_id)}">Watch the crew</button>` : ""}
+        <button class="primary small" data-run="${esc(o.id)}" ${urgent ? `title="Fewer than 10 days left: the verifier will flag the deadline"` : ""}>${ran ? "Run again" : "Run the crew"}</button>
+        <a class="o-link" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">Open listing</a>
+        <button class="linkish" data-hide="${esc(o.id)}" data-undo="${o.status === "hidden"}">${o.status === "hidden" ? "Show again" : "Hide"}</button>
+      </div>
+    </li>`;
+  }).join("") || `<li class="empty big">${data.updated ? "No relevant open tenders in this window. Try 30 days or show less relevant ones." : "No search yet. Pick a time window and choose Find opportunities."}</li>`;
+  $$("#opps [data-run]").forEach((b) => b.addEventListener("click", () => runOpp(b.dataset.run, b)));
+  $$("#opps [data-hide]").forEach((b) => b.addEventListener("click", async () => {
+    await api(`/api/opportunities/${encodeURIComponent(b.dataset.hide)}/hide`, { method: "POST", body: JSON.stringify({ undo: b.dataset.undo === "true" }) });
+    loadOpps();
+  }));
+  $$("#opps [data-open-run]").forEach((b) => b.addEventListener("click", () => { show("relay"); attach(b.dataset.openRun); }));
+}
+
+async function runOpp(id, btn) {
+  btn.disabled = true; btn.textContent = "Starting…";
+  try {
+    const r = await api(`/api/opportunities/${encodeURIComponent(id)}/run`, { method: "POST" });
+    S.overview = await api("/api/overview");
+    drawInbox(r.file);
+    show("relay");
+    attach(r.run_id);
+    loadRuns();
+  } catch (e) {
+    btn.disabled = false; btn.textContent = "Run the crew";
+    $("#find-status").innerHTML = `<p class="form-error">${esc(e.message)}</p>`;
+  }
+}
+
+$("#find").addEventListener("click", async () => {
+  const btn = $("#find");
+  btn.disabled = true;
+  try {
+    const r = await api("/api/discover", { method: "POST", body: JSON.stringify({ days: oppDays }) });
+    followFind(r.run_id);
+  } catch (e) {
+    btn.disabled = false;
+    $("#find-status").innerHTML = `<p class="form-error">${esc(e.message)}</p>`;
+  }
+});
+
+function followFind(runId) {
+  let after = 0;
+  const box = $("#find-status");
+  box.innerHTML = `<div class="progress"><i style="width:3%"></i></div><p class="muted" id="find-msg">Starting the search…</p>`;
+  const tick = async () => {
+    const { events } = await api(`/api/runs/${encodeURIComponent(runId)}/events?after=${after}`);
+    for (const ev of events) {
+      after = ev.seq;
+      const p = ev.data?.progress;
+      if (p) $(".progress i", box).style.width = `${Math.max(3, (p[0] / p[1]) * 100)}%`;
+      if (ev.type === "tool_result" || ev.type === "tool_called") $("#find-msg").textContent = ev.type === "tool_called" && ev.data?.args?.page ? `Reading tender list, page ${ev.data.args.page}…` : ev.message;
+      if (ev.type === "error") { box.innerHTML = `<p class="form-error">${esc(ev.message)}</p>`; }
+      if (ev.type === "run_finished") {
+        if (ev.data?.status !== "error") box.innerHTML = `<p class="callout ok">${esc(ev.message)}</p>`;
+        $("#find").disabled = false;
+        loadOpps(); loadRuns();
+        return;
+      }
+    }
+    findTimer = setTimeout(tick, 800);
+  };
+  clearTimeout(findTimer);
+  tick();
+}
+
 /* ---------------- packages ---------------- */
 let pkgStatus = "pending";
 let currentPkg = null;
-$$(".seg button").forEach((b) => b.addEventListener("click", () => { pkgStatus = b.dataset.status; loadPackages(); }));
+$$(".pkg-list .seg button").forEach((b) => b.addEventListener("click", () => { pkgStatus = b.dataset.status; loadPackages(); }));
 
 async function loadPackages() {
-  $$(".seg button").forEach((b) => b.setAttribute("aria-selected", b.dataset.status === pkgStatus));
+  $$(".pkg-list .seg button").forEach((b) => b.setAttribute("aria-selected", b.dataset.status === pkgStatus));
   const all = await api("/api/packages");
   setCount(all.pending.length);
   const rows = all[pkgStatus];
@@ -319,7 +450,7 @@ async function loadPackages() {
     const days = p.days_left == null ? "" : p.days_left < 0 ? "Deadline passed" : `${p.days_left} days left`;
     return `<li><button data-id="${esc(p.package_id)}" aria-current="${p.package_id === currentPkg}">
       <span class="p-title">${esc(p.title || p.package_id)}</span>
-      <span class="p-meta"><span class="tag ${t}">${esc(human(rec))}</span>${p.score != null ? `<span>${esc(p.score)}/100</span>` : ""}<span>${esc(days)}</span>${p.sample ? `<span>Sample</span>` : ""}</span>
+      <span class="p-meta"><span class="tag ${t}">${esc(human(rec))}</span>${p.score != null ? `<span>${esc(p.score)}/100</span>` : ""}<span>${esc(days)}</span></span>
     </button></li>`;
   }).join("") || `<li class="empty">${pkgStatus === "pending" ? "Nothing is waiting. Run the crew on a tender to create a package." : `No ${pkgStatus} packages.`}</li>`;
   $$("#pkgs button").forEach((b) => b.addEventListener("click", () => openPackage(b.dataset.id)));
@@ -342,7 +473,7 @@ async function openPackage(id, status) {
     <header class="pkg-head">
       <div><p class="muted">${esc([meta.tender_ref, meta.buyer].filter(Boolean).join(", "))}</p>
         <h2>${esc(meta.title || id)}</h2>
-        <p class="sub">${meta.sample ? "Sample built from fictional data and fake prices. " : ""}Package ${esc(id)}</p></div>
+        <p class="sub">Package ${esc(id)}</p></div>
       <span class="stamp ${t}">${esc(human(rec))}</span>
     </header>
     <div class="facts">

@@ -21,7 +21,8 @@
     </div>
   </div>
   <nav class="tabs" aria-label="Views">
-    <button class="tab" data-view="relay" aria-current="page">Relay</button>
+    <button class="tab" data-view="opps" aria-current="page">Opportunities</button>
+    <button class="tab" data-view="relay">Agents</button>
     <button class="tab" data-view="packages">Packages <b id="pending-count" class="count" hidden></b></button>
     <button class="tab" data-view="catalog">Catalog</button>
   </nav>
@@ -29,8 +30,35 @@
 </header>
 
 <main id="main">
+  <!-- ============ OPPORTUNITIES ============ -->
+  <section id="view-opps" class="view">
+    <div class="opp-wrap">
+      <header class="opp-head">
+        <div>
+          <h1>Opportunities</h1>
+          <p class="lede">Every new Saudi government tender, scored for T-TECKS training equipment. Searching uses no AI and costs nothing. Run the crew only on the ones worth a bid.</p>
+        </div>
+        <div class="opp-controls">
+          <div class="seg win" role="radiogroup" aria-label="Published in">
+            <button role="radio" data-days="1" aria-checked="false">Last day</button>
+            <button role="radio" data-days="7" aria-checked="true">7 days</button>
+            <button role="radio" data-days="30" aria-checked="false">30 days</button>
+          </div>
+          <button id="find" class="primary">Find opportunities</button>
+        </div>
+      </header>
+      <div id="find-status" class="find-status" aria-live="polite"></div>
+      <div class="opp-filters">
+        <p id="opp-summary" class="muted"></p>
+        <label class="toggle"><input type="checkbox" id="opp-all"> Show less relevant</label>
+        <label class="toggle"><input type="checkbox" id="opp-hidden"> Show hidden</label>
+      </div>
+      <ol id="opps" class="opps"></ol>
+    </div>
+  </section>
+
   <!-- ============ RELAY ============ -->
-  <section id="view-relay" class="view">
+  <section id="view-relay" class="view" hidden>
     <aside class="launch">
       <h1>Run the crew on a tender</h1>
       <p class="lede">Seven agents pass one tender file along. Each one checks its part and stamps the file. Nothing is ever submitted: the last step is a package waiting for you.</p>
@@ -40,16 +68,15 @@
         <div id="inbox"></div>
       </fieldset>
 
-      <fieldset class="modes">
-        <legend>How to run</legend>
-        <label class="mode"><input type="radio" name="mode" value="dry" checked>
-          <span><b>Dry run</b><small>Rules and tools only, fake sample prices. Free and instant.</small></span></label>
-        <label class="mode"><input type="radio" name="mode" value="live">
-          <span><b>Live agents</b><small id="live-note">Each agent reasons with the language model.</small></span></label>
-      </fieldset>
-
       <button id="go" class="primary">Run the crew</button>
       <p id="go-error" class="form-error" role="alert" hidden></p>
+
+      <div class="models">
+        <h2 class="minor">Language models, in fallback order</h2>
+        <ol id="chain" class="chain"></ol>
+        <button id="check-llm" class="ghost">Check models</button>
+        <p class="note">If one model hits its daily limit during a run, the crew retries that step on the next one. Checking sends one short request to each.</p>
+      </div>
 
       <h2 class="minor">Recent runs</h2>
       <ol id="runs" class="runs"></ol>

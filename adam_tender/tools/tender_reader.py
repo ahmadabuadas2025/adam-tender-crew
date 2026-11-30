@@ -41,7 +41,7 @@ def read_tender_file(path: str) -> str:
 
 
 class ReaderInput(BaseModel):
-    path: str = Field(..., description="File name inside tenders/inbox/, e.g. 'SAMPLE_tvtc_ev_lab.md'")
+    path: str = Field(..., description="File name inside tenders/inbox/, e.g. 'tvtc-261039007518.md'")
 
 
 class TenderFileReaderTool(BaseTool):

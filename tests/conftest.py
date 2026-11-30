@@ -1,9 +1,20 @@
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 
 os.environ.setdefault("TENDER_TODAY", "2026-11-30")
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture(autouse=True)
+def fixtures_as_inbox(monkeypatch):
+    """Sample tenders live in tests/fixtures, never in the real inbox."""
+    from adam_tender import settings
+    monkeypatch.setattr(settings, "INBOX", FIXTURES)
 
 
 @pytest.fixture()

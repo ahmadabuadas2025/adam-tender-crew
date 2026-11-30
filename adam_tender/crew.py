@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -24,14 +23,13 @@ from crewai import LLM, Agent, Crew, Process, Task
 from . import logic, settings
 from .events import AGENTS, RunLog
 from .narrate import describe
-from .package import mark_seen, seen_refs, write_package, write_rejected
+from .package import mark_seen, write_package, write_rejected
 from .schemas import (BuyerVerification, ComplianceReport, FitReport, GoNoGoMemo, PriceQuote, ProposalDraft, Tender,
                       TenderList)
 from .tools import (BuyerVerificationTool, CatalogSearchTool, CompanyProfileTool, ComplianceChecklistTool,
                     PricingCalculatorTool, ProposalTemplateTool, TenderFileReaderTool, TenderSourcesTool)
 from .tools.buyer_check import verify_buyer
 from .tools.company_profile import get_profile
-from .tools.pricing import SAMPLE_PRICE_LIST
 from .tools.tender_reader import read_tender_file
 
 CONFIG = Path(__file__).parent / "config"
@@ -60,15 +58,30 @@ def load_config() -> tuple[dict, dict]:
     return agents, tasks
 
 
-def build_llm(kind: str = "main") -> LLM:
-    cfg = settings.llm_settings(kind)
+NO_LLM_MSG = ("No LLM key found. Add GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY (free tiers) "
+              "or ANTHROPIC_API_KEY to .env.")
+
+
+def build_llm(cfg: dict | None = None, kind: str = "main") -> LLM:
+    cfg = cfg or settings.llm_settings(kind)
     if not cfg:
-        raise NoLLMConfigured("No LLM key found. Set ANTHROPIC_API_KEY or OPENROUTER_API_KEY in .env, "
-                              "or use `python -m adam_tender dry-run`.")
+        raise NoLLMConfigured(NO_LLM_MSG)
     kwargs: dict[str, Any] = {"model": cfg["model"], "api_key": cfg["api_key"], "temperature": 0.1}
     if cfg.get("base_url"):
         kwargs["base_url"] = cfg["base_url"]
     return LLM(**kwargs)
+
+
+def is_provider_exhausted(e: BaseException) -> bool:
+    """Errors worth retrying on the next provider: limits, quota, outages, bad/missing model or key."""
+    t = str(e).lower()
+    return any(s in t for s in ("429", "rate limit", "quota", "resource_exhausted", "503", "502", "500 ",
+                                "overloaded", "unavailable", "timed out", "timeout", "connection",
+                                "404", "not found", "401", "403", "invalid api key", "authentication"))
+
+
+def max_rpm() -> int:
+    return int(os.getenv("LLM_MAX_RPM", "20"))
 
 
 def build_tools(names: list[str], price_list: Path | None = None) -> list:
@@ -105,12 +118,13 @@ def build_tools(names: list[str], price_list: Path | None = None) -> list:
 class CrewRunner:
     """One live run for one tender, with dashboard events."""
 
-    def __init__(self, run: RunLog, price_list: Path | None = None):
+    def __init__(self, run: RunLog, llm_cfg: dict | None = None, price_list: Path | None = None):
         self.price_list = price_list
         self.run = run
         self.agent_cfg, self.task_cfg = load_config()
-        self.main_llm = build_llm("main")
-        self.scout_llm = build_llm("scout")
+        self.llm_cfg = llm_cfg or settings.llm_settings()
+        self.main_llm = build_llm(self.llm_cfg)
+        self.scout_llm = self.main_llm
         self.tasks: dict[str, Task] = {}
         self.order: list[str] = []
         self.guard: dict[str, Any] = {"proposal_attempts": 0, "proposal_errors": []}
@@ -207,7 +221,8 @@ class CrewRunner:
         self.order = names
         agents = {TASK_AGENT[n]: self._agent(TASK_AGENT[n]) for n in names}
         tasks = [self._task(n, agents, earlier or {}) for n in names]
-        crew = Crew(agents=list(agents.values()), tasks=tasks, process=Process.sequential, verbose=True)
+        crew = Crew(agents=list(agents.values()), tasks=tasks, process=Process.sequential, verbose=True,
+                    max_rpm=max_rpm())
         self._start(names[0])
         crew.kickoff(inputs=inputs)
 
@@ -240,28 +255,27 @@ def _stricter(llm: BuyerVerification, det: dict) -> BuyerVerification:
 
 def _tender_input(file: str | None, tender: Tender | None) -> tuple[str, str, str]:
     if tender is not None:
-        return tender.model_dump_json(indent=1), "The record came from the scout's search.", tender.title_en
+        return tender.model_dump_json(indent=1), "The record came from the opportunity search.", tender.title_en
     text = read_tender_file(file)
     hint = (f"The text came from tenders/inbox/{Path(file).name}. You may call tender_file_reader with path "
-            f"'{Path(file).name}' to re-read it. Set source to the source the file names, or 'inbox file'.")
-    if Path(file).name.upper().startswith("SAMPLE"):
-        hint += (" TEST MODE: this file is a deliberate test fixture written by ADAM. Its 'SAMPLE - NOT A REAL "
-                 "TENDER' and 'fictional' labels are expected and are NOT red flags. Judge every other check "
-                 "(buyer, domains, fees, deadlines, documents requested) exactly as if the tender were real.")
+            f"'{Path(file).name}' to re-read it. Set source to the source the file names, or 'inbox file'. "
+            f"Files created from the opportunity search hold a public listing summary, not the full tender "
+            f"documents: missing details are unknown, not suspicious.")
     return json.dumps({"file": Path(file).name, "text": text}, ensure_ascii=False), hint, Path(file).name
 
 
-def friendly_error(e: Exception) -> str:
-    """Short, plain message for the dashboard; the full error stays in the server log."""
+def friendly_error(e: BaseException) -> str:
+    """Short, plain message for the dashboard; the full error stays in the run's error.txt."""
     text = str(e)
-    if "429" in text or "rate limit" in text.lower():
+    low = text.lower()
+    if "429" in text or "rate limit" in low or "quota" in low or "resource_exhausted" in low:
         hint = " OpenRouter's free models allow about 50 requests a day." if "free-models-per-day" in text else ""
-        return ("The language model's rate limit was reached." + hint +
-                " Try again after the daily reset, add credits or another key, or use a dry run.")
-    if "404" in text and "model" in text.lower():
+        return ("Every configured language model hit its rate limit." + hint +
+                " Add another free key (Groq or Gemini) to .env, wait for the daily reset, or add credits.")
+    if "404" in text and "model" in low:
         return "The model in .env is not available. Pick another model (it must support tool calling)."
-    if "401" in text or "authentication" in text.lower() or "api key" in text.lower():
-        return "The API key in .env was refused. Check the key."
+    if "401" in text or "403" in text or "authentication" in low or "api key" in low:
+        return "An API key in .env was refused. Check the key."
     return f"Run failed: {text[:240]}"
 
 
@@ -280,21 +294,51 @@ def run_live(file: str | None = None, tender: Tender | None = None, run: RunLog 
             raise
 
 
+class _ProviderChain:
+    """Runs a stage on the first provider; on a limit or outage, retries the stage on the next one."""
+
+    def __init__(self, run: RunLog):
+        self.run = run
+        self.candidates = settings.llm_candidates()
+        if not self.candidates:
+            raise NoLLMConfigured(NO_LLM_MSG)
+        self.i = 0
+
+    @property
+    def cfg(self) -> dict:
+        return self.candidates[self.i]
+
+    def stage(self, names: list[str], inputs: dict, earlier: dict | None = None) -> CrewRunner:
+        while True:
+            cr = CrewRunner(self.run, self.cfg)
+            self.run.last_quote = None
+            try:
+                cr.kickoff_stage(names, inputs, earlier)
+                return cr
+            except Exception as e:  # noqa: BLE001
+                if not is_provider_exhausted(e) or self.i + 1 >= len(self.candidates):
+                    raise
+                self.run.write_text(f"provider_error_{self.cfg['provider']}.txt", str(e))
+                old = self.cfg
+                self.i += 1
+                self.run.emit("provider_switch", f"{old['provider']} is unavailable ({friendly_error(e)[:90]}). "
+                              f"Retrying this stage with {self.cfg['provider']}.", agent=self.run.active_agent,
+                              from_provider=old["provider"], to_provider=self.cfg["provider"], model=self.cfg["model"])
+
+
 def _run_live(run: RunLog, file: str | None, tender_in: Tender | None) -> dict:
-    cfg = settings.llm_settings()
+    chain = _ProviderChain(run)
     tender_json, hint, label = _tender_input(file, tender_in)
     run.write_text("input_tender.json", tender_json)
     run.source_text = read_tender_file(file) if file else tender_in.raw_text_excerpt
-    run.emit("run_started", f"Live run on {label} with {cfg.get('model', '?')}", mode="live", file=file,
-             model=cfg.get("model"))
-    sample = label.upper().startswith("SAMPLE")
+    names = " → ".join(c["provider"] for c in chain.candidates)
+    run.emit("run_started", f"Live run on {label} with {chain.cfg['model']}", mode="live", file=file,
+             model=chain.cfg["model"], chain=names)
     company = json.dumps(get_profile("adam")["adam"], ensure_ascii=False)
     inputs = {"tender_json": tender_json, "today": settings.today().isoformat(), "company": company,
               "min_days": settings.min_days_to_prepare(), "source_hint": hint}
 
-    # SAMPLE files price against the fake sample list (clearly labelled); real tenders use the real list.
-    cr = CrewRunner(run, SAMPLE_PRICE_LIST if sample else None)
-    cr.kickoff_stage(STAGE_A, inputs)
+    cr = chain.stage(STAGE_A, inputs)
     tender: Tender = cr.output("scout_task")
     det = verify_buyer(buyer_name=tender.buyer_name, contact_email=tender.contact_email, url=tender.source_url,
                        tender_ref=tender.tender_ref,
@@ -303,7 +347,7 @@ def _run_live(run: RunLog, file: str | None, tender_in: Tender | None) -> dict:
     ver = _stricter(cr.output("verify_task"), det)
     pkg_id = logic.package_id(tender)
     if ver.recommendation == "stop":
-        folder = write_rejected(pkg_id, tender, ver, run.run_id, sample)
+        folder = write_rejected(pkg_id, tender, ver, run.run_id)
         mark_seen(tender)
         run.emit("tender_stopped", f"Stopped: {len(ver.red_flags)} red flag(s). Written to outputs/rejected/",
                  agent="verifier", package_id=pkg_id, red_flags=ver.red_flags)
@@ -313,20 +357,18 @@ def _run_live(run: RunLog, file: str | None, tender_in: Tender | None) -> dict:
 
     run.emit("handoff", f"{AGENT_NAMES['verifier']} → {AGENT_NAMES['matcher']}", agent="verifier", to="matcher")
     earlier = {"scout_task": tender.model_dump_json(indent=1), "verify_task": ver.model_dump_json(indent=1)}
-    cr.kickoff_stage(STAGE_B, inputs, earlier)
+    cr = chain.stage(STAGE_B, inputs, earlier)
 
     fit: FitReport = cr.output("match_task")
     comp: ComplianceReport = cr.output("compliance_task")
     quote = cr._quote() or cr.output("pricing_task")
-    if sample and not any(a.startswith("SAMPLE PRICES") for a in quote.assumptions):
-        quote.assumptions.insert(0, "SAMPLE PRICES: costs come from ttecks_price_list.SAMPLE.csv and are fake.")
     prop: ProposalDraft = cr.output("proposal_task")
     memo: GoNoGoMemo = cr.output("review_task")
 
     # Enforce: tool numbers only.
     fin_errors = logic.check_financial_numbers(prop.financial_proposal_md, quote)
     if fin_errors:
-        prop.financial_proposal_md = logic.financial_md(tender, quote, settings.SAMPLE_BANNER if sample else "")
+        prop.financial_proposal_md = logic.financial_md(tender, quote)
         memo.consistency_errors.append("Writer's financial proposal had numbers not in the PriceQuote; "
                                        "replaced with the calculator's table: " + "; ".join(fin_errors))
     texts = [prop.cover_letter_md, prop.technical_proposal_md, prop.financial_proposal_md,
@@ -337,8 +379,8 @@ def _run_live(run: RunLog, file: str | None, tender_in: Tender | None) -> dict:
     memo.scorecard = {k: max(0, min(int(memo.scorecard.get(k, floor[k])), w)) for k, w in weights.items()}
     memo = logic.apply_memo_rules(memo, ver, comp, quote)
 
-    folder = write_package(pkg_id, tender, ver, fit, comp, quote, prop, memo, logic.memo_md(tender, memo, sample),
-                           run.run_id, sample)
+    folder = write_package(pkg_id, tender, ver, fit, comp, quote, prop, memo, logic.memo_md(tender, memo),
+                           run.run_id)
     mark_seen(tender)
     msg = f"{memo.recommendation} ({memo.score}/100). Package in outputs/pending/{pkg_id}"
     run.emit("package_written", f"Package written to outputs/pending/{pkg_id}. Waiting for a person to approve.",
@@ -348,35 +390,15 @@ def _run_live(run: RunLog, file: str | None, tender_in: Tender | None) -> dict:
             "score": memo.score, "message": msg, "run_id": run.run_id}
 
 
-def run_scout(lookback_days: int | None = None) -> Path:
-    """Scout command: search sources and save a TenderList to tenders/found/. Skips seen refs."""
-    settings.ensure_dirs()
-    lookback = lookback_days or int(os.getenv("TENDER_LOOKBACK_DAYS", "14"))
-    run = RunLog("scout", label="search")
-    with run:
-        agent_cfg, _ = load_config()
-        c = agent_cfg["scout"]
-        agent = Agent(role=c["role"].strip(), goal=c["goal"].strip(), backstory=c["backstory"].strip(),
-                      tools=build_tools(c["tools"]), llm=build_llm("scout"), allow_delegation=False,
-                      verbose=True, max_iter=15)
-        today = settings.today()
-        desc = (f"Today is {today}. Find tenders published in the last {lookback} days that close at least "
-                f"{settings.min_days_to_prepare()} days from today, for technical, vocational and engineering lab "
-                f"training equipment in Saudi Arabia. Call tender_sources first for the source list, Arabic and "
-                f"English search terms, and inbox files. Use web search and page reading only on public pages; never "
-                f"log in or submit forms. Skip these already-seen refs: {sorted(seen_refs())}. Record the source URL "
-                f"for every tender and leave unknown fields null. If you find nothing reliable, return an empty list.")
-        task = Task(description=desc, expected_output="A TenderList (JSON).", agent=agent, output_pydantic=TenderList)
-        run.active_agent = "scout"
-        run.emit("run_started", "Scout search started", mode="scout")
-        run.emit("agent_started", "Tender Scout started", agent="scout", task="Search sources")
-        Crew(agents=[agent], tasks=[task], process=Process.sequential, verbose=True).kickoff()
-        found: TenderList = task.output.pydantic
-        seen = seen_refs()
-        found.tenders = [t for t in found.tenders if not t.tender_ref or t.tender_ref not in seen]
-        path = settings.FOUND / f"{date.today():%Y%m%d}-{run.run_id}.json"
-        path.write_text(found.model_dump_json(indent=2), encoding="utf-8")
-        run.emit("agent_finished", f"Found {len(found.tenders)} tender(s)", agent="scout",
-                 stamp=f"{len(found.tenders)} found", tone="ok", output=found)
-        run.emit("run_finished", f"Saved to {path.name}", status="done", path=str(path))
-    return path
+def check_providers() -> list[dict]:
+    """Send one tiny request to each configured provider. Costs one request per provider."""
+    out = []
+    for cfg in settings.llm_candidates():
+        item = {"provider": cfg["provider"], "model": cfg["model"]}
+        try:
+            reply = build_llm(cfg).call("Reply with the single word OK.")
+            item.update(ok=True, message=str(reply).strip()[:40] or "OK")
+        except Exception as e:  # noqa: BLE001
+            item.update(ok=False, message=friendly_error(e))
+        out.append(item)
+    return out

@@ -292,6 +292,53 @@ table.data tfoot td { font-weight: 600; border-bottom: 0; }
 .note { font-size: var(--t-xs); color: var(--ink-2); }
 .steps { margin: 0; padding-left: 1.2rem; font-size: var(--t-sm); }
 
+/* ---------- opportunities ---------- */
+.opp-wrap { display: grid; gap: 1rem; max-width: 1180px; }
+.opp-head { display: flex; justify-content: space-between; align-items: end; gap: 1.5rem; flex-wrap: wrap; }
+.opp-head h1 { font-size: var(--t-2xl); }
+.opp-head .lede { margin-top: 0.35rem; }
+.opp-controls { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.seg.win { grid-template-columns: repeat(3, auto); }
+.seg.win button { padding: 0.55rem 0.9rem; }
+.seg.win button[aria-checked="true"] { background: var(--ink); color: var(--sheet); }
+.find-status:empty { display: none; }
+.find-status { display: grid; gap: 0.4rem; max-width: 760px; }
+.progress { height: 6px; background: var(--rule-soft); border-radius: 3px; overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--cobalt); transition: width 400ms ease; }
+.opp-filters { display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; }
+.opp-filters p { flex: 1 1 320px; font-size: var(--t-sm); }
+.opps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.opp {
+  display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) auto; gap: 1rem; align-items: start;
+  background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 0.85rem 1rem;
+}
+.opp.is-hidden { opacity: 0.55; }
+.o-score { display: grid; justify-items: center; gap: 0.1rem; padding-top: 0.1rem; }
+.o-score b { font-family: var(--f-cond); font-size: 1.75rem; line-height: 1; }
+.o-score span { font-size: var(--t-xs); font-weight: 600; border-radius: 3px; padding: 0 0.35rem; }
+.o-score.ok b { color: var(--emerald); } .o-score.ok span { background: var(--emerald-wash); color: var(--emerald); }
+.o-score.warn b { color: var(--amber); } .o-score.warn span { background: var(--amber-wash); color: var(--amber); }
+.o-score.info b { color: var(--ink-3); } .o-score.info span { background: var(--rule-soft); color: var(--ink-2); }
+.o-body { min-width: 0; display: grid; gap: 0.25rem; }
+.o-body h3 { font-family: var(--f-ar); font-weight: 600; font-size: 1.02rem; line-height: 1.5; text-align: start; }
+.o-buyer { font-family: var(--f-ar); color: var(--ink-2); font-size: var(--t-sm); }
+.o-meta { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: var(--t-xs); color: var(--ink-2); }
+.o-meta span[dir] { font-family: var(--f-ar); }
+.o-meta .urgent { color: var(--crimson); font-weight: 600; }
+.o-words { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; font-size: var(--t-xs); color: var(--ink-3); }
+.o-words span { background: var(--cobalt-wash); color: var(--cobalt); border-radius: 3px; padding: 0 0.35rem; font-family: var(--f-ar); }
+.o-actions { display: grid; gap: 0.35rem; justify-items: stretch; min-width: 9.5rem; }
+.primary.small { padding: 0.5rem 0.8rem; font-size: var(--t-sm); }
+.o-actions .ghost { padding: 0.45rem 0.7rem; font-size: var(--t-sm); }
+.o-link, .linkish { font-size: var(--t-xs); color: var(--cobalt); text-align: center; background: none; border: 0; cursor: pointer; padding: 0.15rem; }
+.linkish { color: var(--ink-3); }
+.o-link:hover, .linkish:hover { text-decoration: underline; }
+.models { display: grid; gap: 0.5rem; }
+.chain { margin: 0; padding-left: 1.2rem; font-size: var(--t-sm); display: grid; gap: 0.25rem; }
+.chain .chk { font-size: var(--t-xs); display: block; color: var(--ink-3); }
+.chain .chk.ok { color: var(--emerald); font-weight: 600; }
+.chain .chk.bad { color: var(--crimson); }
+
 /* ---------- catalog ---------- */
 .cat-wrap { display: grid; gap: 1.5rem; max-width: 1180px; }
 .cat-head { display: grid; gap: 0.7rem; }
@@ -322,6 +369,10 @@ table.data tfoot td { font-weight: 600; border-bottom: 0; }
   .desk .d-name { grid-column: 2; }
   .desk .now { grid-column: 2; max-width: none; }
   .desk .stamp-slot { grid-column: 3; grid-row: 1 / span 2; }
+}
+@media (max-width: 760px) {
+  .opp { grid-template-columns: 3.5rem minmax(0, 1fr); }
+  .o-actions { grid-column: 1 / -1; grid-template-columns: repeat(2, 1fr); min-width: 0; }
 }
 @media (max-width: 640px) {
   main { padding: 1rem; }

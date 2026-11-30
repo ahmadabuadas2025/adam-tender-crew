@@ -17,7 +17,6 @@ from ..schemas import PriceLine, PriceQuote
 from ._base import logged_call, to_text
 
 PRICE_LIST = settings.KNOWLEDGE / "ttecks_price_list.csv"
-SAMPLE_PRICE_LIST = settings.KNOWLEDGE / "ttecks_price_list.SAMPLE.csv"
 
 
 def _r(x: float) -> float:

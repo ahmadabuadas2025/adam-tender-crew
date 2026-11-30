@@ -1,4 +1,4 @@
-"""No-LLM test pipeline (BUILD_SPEC section 11).
+"""No-LLM test pipeline (BUILD_SPEC section 11). Test helper only: not exposed in the app.
 
 Runs all 7 agent steps with rules and tools only, using fake sample prices, and writes a
 full package marked SAMPLE - NOT A REAL TENDER. Emits the same events as a live run, so the
@@ -10,20 +10,23 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import logic, settings
-from .events import AGENTS, RunLog
-from .narrate import describe
-from .package import mark_seen, write_package, write_rejected
-from .schemas import BuyerVerification, PriceQuote
-from .tools._base import logged_call
-from .tools.buyer_check import verify_buyer
-from .tools.catalog_search import search_catalog
-from .tools.company_profile import get_profile
-from .tools.compliance import checklist
-from .tools.pricing import SAMPLE_PRICE_LIST, calculate_quote
-from .tools.sources import get_sources
-from .tools.templates import get_template
-from .tools.tender_reader import read_tender_file
+from adam_tender import logic, settings
+from adam_tender.events import AGENTS, RunLog
+from adam_tender.narrate import describe
+from adam_tender.package import mark_seen, write_package, write_rejected
+from adam_tender.schemas import BuyerVerification, PriceQuote
+from adam_tender.tools._base import logged_call
+from adam_tender.tools.buyer_check import verify_buyer
+from adam_tender.tools.catalog_search import search_catalog
+from adam_tender.tools.company_profile import get_profile
+from adam_tender.tools.compliance import checklist
+from adam_tender.tools.pricing import calculate_quote
+
+FIXTURES = __import__("pathlib").Path(__file__).parent / "fixtures"
+SAMPLE_PRICE_LIST = FIXTURES / "ttecks_price_list.SAMPLE.csv"
+from adam_tender.tools.sources import get_sources
+from adam_tender.tools.templates import get_template
+from adam_tender.tools.tender_reader import read_tender_file
 
 AGENT_NAMES = dict(AGENTS)
 SAMPLE_FILE = "SAMPLE_tvtc_ev_lab.md"

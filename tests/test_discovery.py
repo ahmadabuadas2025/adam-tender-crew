@@ -1,0 +1,122 @@
+"""Opportunity search (no network: pages come from tests/fixtures) and the LLM provider chain."""
+from pathlib import Path
+
+import pytest
+
+from adam_tender import discovery, settings
+
+FIX = Path(__file__).parent / "fixtures"
+
+
+def _page(name: str) -> str:
+    return (FIX / name).read_text(encoding="utf-8")
+
+
+def test_parse_list_cards():
+    cards = discovery.parse_cards(_page("daall_list.html"))
+    assert len(cards) == 3
+    c = cards[0]
+    assert c["ref"].isdigit() and len(c["ref"]) == 12
+    assert c["title"] and c["buyer"] and c["published"] and c["closes"]
+    assert c["url"].endswith(c["ref"])
+
+
+def test_parse_detail_page():
+    d = discovery.parse_detail(_page("daall_tender.html"), "261039007518")
+    assert d["title"].startswith("توريد أدوات وأجهزة ميكانيكية")
+    assert d["buyer"] == "المؤسسة العامة للصناعات العسكرية"
+    assert d["published"] == "2026-11-08" and d["closes"] == "2026-12-02"
+    assert d["document_fee_sar"] == 500.0
+
+
+def test_relevance_ranks_training_labs_over_catering():
+    lab, _ = discovery.relevance({"title": "توريد أجهزة معامل الكهرباء والإلكترونيات للكلية التقنية",
+                                  "buyer": "المؤسسة العامة للتدريب التقني والمهني"})
+    food, _ = discovery.relevance({"title": "توريد وجبات إعاشة للطلاب", "buyer": "جامعة الملك سعود"})
+    assert discovery.tier(lab) == "high"
+    assert discovery.tier(food) == "low"
+
+
+def test_discover_uses_window_and_keeps_status(isolated_outputs, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "FOUND", tmp_path / "found")
+    monkeypatch.setenv("TENDER_TODAY", "2026-11-30")
+    pages = {f"{discovery.SITE}/tenders": _page("daall_list.html")}
+
+    def fake_fetch(url):
+        if url in pages:
+            return pages[url]
+        if "sitemaps" in url:
+            return "<urlset></urlset>"
+        return "<html></html>"  # list page 2: no cards, stop
+
+    store = discovery.discover(1, fetcher=fake_fetch, delay=0)
+    assert store["total_in_window"] >= 1
+    oid = next(iter(store["items"]))
+    discovery.set_status(oid, "hidden")
+    store2 = discovery.discover(1, fetcher=fake_fetch, delay=0)
+    assert store2["items"][oid]["status"] == "hidden"  # a new search keeps the person's choices
+
+
+def test_bad_window_rejected():
+    with pytest.raises(ValueError):
+        discovery.discover(3)
+
+
+def test_fetch_only_reads_the_listing_site():
+    with pytest.raises(PermissionError):
+        discovery.fetch("https://tenders.etimad.sa/Tender/AllTendersForVisitor")
+
+
+# ---------------- LLM provider chain ----------------
+def _clear_keys(monkeypatch):
+    for k in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "CEREBRAS_API_KEY", "ANTHROPIC_API_KEY",
+              "OLLAMA_MODEL", "LLM_PROVIDER", "LLM_PROVIDERS"):
+        monkeypatch.delenv(k, raising=False)
+
+
+def test_chain_order_and_only_configured(monkeypatch):
+    _clear_keys(monkeypatch)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "or-key")
+    monkeypatch.setenv("GROQ_API_KEY", "groq-key")
+    chain = settings.llm_candidates()
+    assert [c["provider"] for c in chain] == ["groq", "openrouter"]
+    assert chain[0]["base_url"].startswith("https://api.groq.com")
+    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+    assert settings.llm_candidates()[0]["provider"] == "openrouter"
+
+
+def test_stage_falls_back_to_next_provider(monkeypatch, isolated_outputs):
+    from adam_tender import crew
+    from adam_tender.events import RunLog
+    _clear_keys(monkeypatch)
+    monkeypatch.setenv("GROQ_API_KEY", "a")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "b")
+    used = []
+
+    def fake_kickoff(self, names, inputs, earlier=None):
+        used.append(self.llm_cfg["provider"])
+        if self.llm_cfg["provider"] == "groq":
+            raise RuntimeError("Error code: 429 - rate limit exceeded")
+
+    monkeypatch.setattr(crew.CrewRunner, "kickoff_stage", fake_kickoff)
+    run = RunLog("test")
+    chain = crew._ProviderChain(run)
+    chain.stage(crew.STAGE_A, {})
+    assert used == ["groq", "openrouter"]
+    events = (run.dir / "events.jsonl").read_text(encoding="utf-8")
+    assert "provider_switch" in events
+
+
+def test_non_limit_errors_are_not_retried(monkeypatch, isolated_outputs):
+    from adam_tender import crew
+    from adam_tender.events import RunLog
+    _clear_keys(monkeypatch)
+    monkeypatch.setenv("GROQ_API_KEY", "a")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "b")
+
+    def boom(self, names, inputs, earlier=None):
+        raise ValueError("schema validation failed in my own code")
+
+    monkeypatch.setattr(crew.CrewRunner, "kickoff_stage", boom)
+    with pytest.raises(ValueError):
+        crew._ProviderChain(RunLog("test")).stage(crew.STAGE_A, {})
