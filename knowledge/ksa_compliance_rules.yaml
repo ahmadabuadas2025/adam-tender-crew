@@ -2,9 +2,9 @@
 # applies_when is machine-readable. Keys (all optional, all must match):
 #   buyer_types: [government, university, tvtc, school, private, other]
 #   on_etimad: true | false
-#   routes: [ADAM_DIRECT, SAUDI_PARTNER, ADAM_KSA_ENTITY]
-#   foreign_bidder: true          (route is ADAM_DIRECT)
-#   saudi_bidder: true            (route is SAUDI_PARTNER or ADAM_KSA_ENTITY)
+#   routes: [TTECKS_DIRECT, SAUDI_PARTNER, TTECKS_KSA_ENTITY]
+#   foreign_bidder: true          (route is TTECKS_DIRECT)
+#   saudi_bidder: true            (route is SAUDI_PARTNER or TTECKS_KSA_ENTITY)
 #   categories: [HVAC, ...]       (any item category matches)
 #   product_ids: [...]            (any matched product)
 #   electrical: true              (always true for this catalog)
@@ -21,13 +21,13 @@ rules:
     blocking: true
     source: Government Tenders and Procurement Law; Etimad supplier registration
     verify: true
-    notes: Route via SAUDI_PARTNER if ADAM has no CR.
+    notes: Route via SAUDI_PARTNER if T-TECKS has no CR.
   - id: KSA-02
     title: Regional HQ rule for foreign firms
     description: From 1 Jan 2024 government entities are restricted from contracting foreign firms without a regional HQ in KSA, subject to exceptions (e.g. low value, sole source).
     applies_when: {buyer_types: [government, tvtc, university], foreign_bidder: true}
     evidence_needed: Regional HQ license or a documented exception
-    owner: ADAM
+    owner: TTECKS
     blocking: true
     source: MISA Regional HQ program
     verify: true
@@ -73,7 +73,7 @@ rules:
     description: Initial bid guarantee (usually 1-2%) and final guarantee (usually 5%) from a bank acceptable in KSA.
     applies_when: {always: true}
     evidence_needed: Bank guarantee drafts in the buyer's format
-    owner: ADAM
+    owner: TTECKS
     blocking: true
     source: Government Tenders and Procurement Law
     verify: true
@@ -83,7 +83,7 @@ rules:
     description: Price preference for national products, local content weighting and mandatory local lists. Jordanian goods are foreign.
     applies_when: {buyer_types: [government, tvtc, university]}
     evidence_needed: Check whether items are on a mandatory local list
-    owner: ADAM
+    owner: TTECKS
     blocking: false
     source: LCGPA
     verify: true
@@ -92,7 +92,7 @@ rules:
     title: SME preference
     description: Government tenders may give a preference to Saudi SMEs.
     applies_when: {buyer_types: [government, tvtc, university]}
-    evidence_needed: None for ADAM; partner SME status may help
+    evidence_needed: None for T-TECKS; partner SME status may help
     owner: SAUDI_PARTNER
     blocking: false
     source: Monsha'at / LCGPA
@@ -130,15 +130,15 @@ rules:
     description: The offer or key documents must be in Arabic when the tender requires it.
     applies_when: {buyer_types: [government, tvtc, university, school]}
     evidence_needed: Arabic versions of required documents
-    owner: ADAM
+    owner: TTECKS
     blocking: false
     source: Tender conditions
     verify: false
     notes: Per tender.
   - id: KSA-14
     title: Manufacturer authorization letter
-    description: A T-TECKS authorization letter naming the bidder of record.
-    applies_when: {routes: [SAUDI_PARTNER, ADAM_DIRECT, ADAM_KSA_ENTITY]}
+    description: A T-TECKS authorization letter naming the Saudi partner as bidder of record.
+    applies_when: {routes: [SAUDI_PARTNER]}
     evidence_needed: Signed authorization letter on T-TECKS letterhead
     owner: TTECKS
     blocking: true
@@ -159,19 +159,19 @@ rules:
     description: Tenders usually ask for 1-3 years warranty with local service presence.
     applies_when: {always: true}
     evidence_needed: Warranty statement; named Saudi service partner
-    owner: ADAM
+    owner: TTECKS
     blocking: false
     source: Tender conditions
     verify: false
     notes: Needs a Saudi service partner.
   - id: KSA-17
     title: Sanctions and anti-bribery
-    description: No gifts or payments to officials; agents must be registered. US FCPA also applies to ADAM.
+    description: No gifts or payments to officials; agents must be registered.
     applies_when: {always: true}
     evidence_needed: Signed anti-bribery declaration; registered agent agreement
-    owner: ADAM
+    owner: TTECKS
     blocking: true
-    source: Saudi Anti-Bribery Law; US FCPA
+    source: Saudi Anti-Bribery Law
     verify: false
   - id: KSA-18
     title: Refrigerants handling (HVAC trainers)
@@ -201,4 +201,4 @@ rules:
     blocking: false
     source: Buyer procurement rules
     verify: true
-    notes: Route ADAM_DIRECT possible.
+    notes: Route TTECKS_DIRECT possible.

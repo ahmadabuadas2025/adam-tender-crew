@@ -1,4 +1,4 @@
-"""CompanyProfileTool: ADAM and T-TECKS facts. Hides fields listed as sensitive."""
+"""CompanyProfileTool: T-TECKS company facts. Hides fields listed as sensitive."""
 from __future__ import annotations
 
 import copy
@@ -30,12 +30,12 @@ def has_fill(value: Any) -> bool:
 
 
 class ProfileInput(BaseModel):
-    section: str | None = Field(None, description="adam | ttecks | agreement, or empty for all")
+    section: str | None = Field(None, description="ttecks, or empty for all")
 
 
 class CompanyProfileTool(BaseTool):
     name: str = "company_profile"
-    description: str = ("ADAM Data Services and T-TECKS company facts. Values containing [FILL] are unknown: "
+    description: str = ("T-TECKS company facts (the bidder and manufacturer). Values containing [FILL] are unknown: "
                         "write them as [PLACEHOLDER: ...] and never invent them.")
     args_schema: type[BaseModel] = ProfileInput
 

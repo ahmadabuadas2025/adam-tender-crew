@@ -1,39 +1,28 @@
-# ADAM Data Services and T-TECKS profile. [FILL] items must be completed before real use.
+# T-TECKS profile. T-TECKS (Amman, Jordan) manufactures the equipment and bids for Saudi tenders.
+# [FILL] items must be completed before real use.
 # Fields listed under sensitive_fields are never returned by CompanyProfileTool.
-sensitive_fields: [adam.ein]
-adam:
-  legal_name: "ADAM Data Services [FILL: LLC/Inc]"
-  country: "United States"
-  state_of_registration: "[FILL]"
-  ein: "[FILL - keep out of prompts if sensitive]"
-  address: "[FILL]"
-  website: "[FILL]"
+sensitive_fields: [ttecks.tax_number]
+ttecks:
+  legal_name: "[FILL]"
+  trade_name: "T-Tecks (Technical Education and Training Equipment)"
+  country: "Jordan"
+  tax_number: "[FILL - keep out of prompts if sensitive]"
+  address: "Sparta Tower, Saqer Quraish St., Arjan, Amman, Jordan"
+  email: "info@ttecks.com"
+  website: "https://ttecks.com"
   contact_name: "[FILL]"
-  contact_email: "[FILL]"
+  contact_email: "info@ttecks.com"
   contact_phone: "[FILL]"
+  founded: 2018
+  team_since: 2012
+  services: [custom trainers, lab planning and interior design, after-sales support, curriculum content, embedded and software development]
+  software: "TeckSync SCADA"
+  certifications: []            # [FILL] ISO 9001, CE, CB reports... only real ones
+  references: []                # [FILL] named installations in Jordan/GCC, only real ones
   ksa_presence: none            # none | partner | misa_license | cr
   saudi_partner:
     name: "[FILL or null]"
     cr_number: "[FILL]"
     role: "bidder of record / service partner"
   bank_for_guarantees: "[FILL]"
-  role_statement: "ADAM Data Services is the authorized partner of T-TECKS for [FILL: Saudi Arabia], responsible for sales, project management and customer support."
-  references: []                # only real ones
-ttecks:
-  legal_name: "[FILL]"
-  trade_name: "T-Tecks (Technical Education and Training Equipment)"
-  address: "Sparta Tower, Saqer Quraish St., Arjan, Amman, Jordan"
-  email: "info@ttecks.com"
-  website: "https://ttecks.com"
-  founded: 2018
-  team_since: 2012
-  services: [custom trainers, lab planning and interior design, after-sales support, curriculum content, embedded and software development]
-  software: "TeckSync SCADA"
-  certifications: []            # [FILL] ISO 9001, CE, CB reports... only real ones
-  references: []                # [FILL] named installations in Jordan/GCC
-  authorization_letter_on_file: false
-agreement:
-  type: "[FILL: exclusive distribution | agency/commission]"
-  territory: "Saudi Arabia"
-  adam_margin_or_commission: "[FILL]"
-  warranty_owner: "[FILL]"
+  authorization_letter_on_file: false   # T-TECKS letter naming the Saudi partner as bidder of record

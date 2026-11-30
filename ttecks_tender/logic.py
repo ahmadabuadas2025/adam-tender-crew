@@ -191,15 +191,15 @@ def fit_report(tender: Tender) -> FitReport:
 
 # ---------------------------------------------------------------- 4. compliance
 def choose_route(tender: Tender) -> tuple[str, str]:
-    adam = get_profile("adam")["adam"]
-    presence = adam.get("ksa_presence", "none")
+    tt = get_profile("ttecks")["ttecks"]
+    presence = tt.get("ksa_presence", "none")
     if presence in ("cr", "misa_license"):
-        return "ADAM_KSA_ENTITY", f"ADAM holds a Saudi presence ({presence}) and can bid in its own name."
+        return "TTECKS_KSA_ENTITY", f"T-TECKS holds a Saudi presence ({presence}) and can bid in its own name."
     if on_etimad(tender) or tender.buyer_type in ("government", "tvtc"):
         return "SAUDI_PARTNER", ("Government/Etimad tender: a Saudi CR is required (KSA-01) and foreign firms without a "
-                                 "regional HQ are restricted (KSA-02). ADAM has no KSA presence, so a Saudi partner "
-                                 "bids and ADAM/T-TECKS supply under a manufacturer authorization. [VERIFY]")
-    return "ADAM_DIRECT", ("Non-Etimad buyer with its own procurement; foreign suppliers may be accepted directly (KSA-20). "
+                                 "regional HQ are restricted (KSA-02). T-TECKS has no KSA presence, so a Saudi partner "
+                                 "bids and T-TECKS supplies under a manufacturer authorization. [VERIFY]")
+    return "TTECKS_DIRECT", ("Non-Etimad buyer with its own procurement; foreign suppliers may be accepted directly (KSA-20). "
                            "Get the buyer's written confirmation. [VERIFY]")
 
 
@@ -209,7 +209,7 @@ def compliance_report(tender: Tender, fit: FitReport) -> ComplianceReport:
     cats = sorted({get_product(p)["category"] for p in pids})
     rules = checklist(tender.buyer_type, on_etimad(tender), route, cats, pids)
     profile = get_profile()
-    partner_known = not has_fill(str(profile["adam"]["saudi_partner"].get("name")))
+    partner_known = not has_fill(str(profile["ttecks"]["saudi_partner"].get("name")))
     reqs: list[Requirement] = []
     for r in rules:
         if not r["applies"]:
@@ -229,7 +229,7 @@ def compliance_report(tender: Tender, fit: FitReport) -> ComplianceReport:
         reqs.append(Requirement(rule_id=r["rule_id"], description=r["title"], applies=True, status=status,
                                 action_needed=action, owner=r["owner"], blocking=r["blocking"]))
     for i, cond in enumerate(tender_conditions(tender), 1):
-        owner = "TTECKS" if re.search(r"hz|power|manual|warranty", cond, re.I) else "ADAM"
+        owner = "TTECKS"
         reqs.append(Requirement(rule_id=f"TENDER-{i}", description=cond, applies=True, status="unknown",
                                 action_needed=f"Confirm we can meet: {cond}", owner=owner,
                                 blocking=bool(re.search(r"hz|guarantee", cond, re.I))))
@@ -288,20 +288,20 @@ def financial_md(tender: Tender, quote: PriceQuote, banner: str = "") -> str:
 def proposal_draft(tender: Tender, fit: FitReport, compliance: ComplianceReport, quote: PriceQuote,
                    sample: bool = False) -> ProposalDraft:
     prof = get_profile()
-    adam, tt = prof["adam"], prof["ttecks"]
+    tt = prof["ttecks"]
     banner = settings.SAMPLE_BANNER if sample else ""
-    partner = adam["saudi_partner"].get("name")
+    partner = tt["saudi_partner"].get("name")
     bidder = (_ph(partner, "Saudi partner legal name (bidder of record)") if compliance.bidder_route == "SAUDI_PARTNER"
-              else _ph(adam["legal_name"], "ADAM legal name"))
+              else _ph(tt["legal_name"], "T-TECKS legal name"))
     cover = render("cover_letter", {
         "sample_banner": banner, "buyer_name": tender.buyer_name,
         "buyer_address": _ph(None, "buyer postal address from tender documents"),
         "tender_ref": tender.tender_ref, "tender_title": tender.title_en, "bidder_of_record": bidder,
-        "bidder_route": compliance.bidder_route, "adam_legal_name": _ph(adam["legal_name"], "ADAM legal name"),
+        "bidder_route": compliance.bidder_route,
         "validity_days": 90, "submission_deadline": tender.submission_deadline,
-        "contact_name": _ph(adam["contact_name"], "ADAM contact name"),
-        "contact_email": _ph(adam["contact_email"], "ADAM contact email"),
-        "contact_phone": _ph(adam["contact_phone"], "ADAM contact phone"),
+        "contact_name": _ph(tt["contact_name"], "T-TECKS contact name"),
+        "contact_email": _ph(tt["contact_email"], "T-TECKS contact email"),
+        "contact_phone": _ph(tt["contact_phone"], "T-TECKS contact phone"),
         "signatory_name": _ph(None, "authorized signatory name"), "signatory_title": _ph(None, "signatory title"),
         "date": settings.today().isoformat(),
     })
@@ -320,14 +320,15 @@ def proposal_draft(tender: Tender, fit: FitReport, compliance: ComplianceReport,
             sol.append(f"### 3.{i} {l.requested_item}\n- **Not offered.** No matching T-TECKS product. [PLACEHOLDER: decide whether to offer a custom build or declare non-compliance]")
     days = training_days(tender)
     certs = tt.get("certifications") or []
-    refs = (adam.get("references") or []) + (tt.get("references") or [])
-    attachments = ["T-TECKS datasheets for each offered product", "T-TECKS manufacturer authorization letter",
-                   "Bid guarantee (bank)", "Saudi partner CR, ZATCA, GOSI, Nitaqat and Chamber certificates",
+    refs = tt.get("references") or []
+    attachments = ["T-TECKS datasheets for each offered product", "Bid guarantee (bank)",
                    "SABER product certificates (or plan)", "Certificate of origin (Jordan)"]
+    if compliance.bidder_route == "SAUDI_PARTNER":
+        attachments[1:1] = ["T-TECKS manufacturer authorization letter naming the Saudi partner",
+                            "Saudi partner CR, ZATCA, GOSI, Nitaqat and Chamber certificates"]
     tech = render("technical_proposal", {
         "sample_banner": banner, "tender_title": tender.title_en, "tender_ref": tender.tender_ref, "buyer_name": tender.buyer_name,
-        "company_overview": (f"{_ph(adam['legal_name'], 'ADAM legal name')} (United States) is the authorized partner of T-Tecks for Saudi Arabia "
-                             f"and manages sales, project management and customer support. T-Tecks (Technical Education and Training Equipment), "
+        "company_overview": (f"T-Tecks (Technical Education and Training Equipment, legal name {_ph(tt['legal_name'], 'T-TECKS legal name')}), "
                              f"{tt['address']}, has designed and built training equipment as a company since {tt['founded']} "
                              f"(team since {tt['team_since']}), including custom trainers, lab planning, curriculum content and its own "
                              f"{tt['software']} software. Bidder of record: {bidder} (route {compliance.bidder_route})."),
@@ -384,7 +385,7 @@ def check_financial_numbers(md: str, quote: PriceQuote) -> list[str]:
     """Every money-formatted number in the financial proposal must exist in the PriceQuote."""
     allowed = set()
     for v in [quote.services_sar, quote.subtotal_sar_ex_vat, quote.vat_sar, quote.total_sar_inc_vat,
-              quote.adam_gross_margin_sar, quote.partner_commission_sar, quote.bid_bond_amount_sar]:
+              quote.gross_margin_sar, quote.partner_commission_sar, quote.bid_bond_amount_sar]:
         if v is not None:
             allowed.add(round(float(v), 2))
     for l in quote.lines:
@@ -412,15 +413,15 @@ def scorecard(verification: BuyerVerification, fit: FitReport, compliance: Compl
     trust = {"verified": 1.0, "likely": 0.75, "unverified": 0.4, "suspicious": 0.0}[verification.trust_level]
     n = len(fit.lines) or 1
     fitv = (sum(l.match_level == "full" for l in fit.lines) + 0.6 * sum(l.match_level == "partial" for l in fit.lines)) / n
-    elig = {"ADAM_DIRECT": 1.0, "ADAM_KSA_ENTITY": 1.0, "SAUDI_PARTNER": 0.7, "NOT_ELIGIBLE": 0.0}[compliance.bidder_route]
+    elig = {"TTECKS_DIRECT": 1.0, "TTECKS_KSA_ENTITY": 1.0, "SAUDI_PARTNER": 0.7, "NOT_ELIGIBLE": 0.0}[compliance.bidder_route]
     if compliance.blocking_issues:
         elig *= 0.8
-    m = quote.adam_gross_margin_percent
+    m = quote.gross_margin_percent
     if m is None:
         marg = 0.0
-    elif m >= com["adam_target_margin_percent"] * 0.9:
+    elif m >= com["target_margin_percent"] * 0.9:
         marg = 1.0
-    elif m >= com["adam_min_margin_percent"]:
+    elif m >= com["min_margin_percent"]:
         marg = 0.65
     else:
         marg = 0.25
@@ -463,7 +464,7 @@ def review_memo(tender: Tender, verification: BuyerVerification, fit: FitReport,
     reasons = [f"Buyer trust: {verification.trust_level} ({verification.recommendation})",
                f"Product fit: {fit.overall_fit}, coverage {fit.coverage_percent}%",
                f"Route: {compliance.bidder_route}",
-               (f"Margin {quote.adam_gross_margin_percent}% on {money(quote.subtotal_sar_ex_vat)} SAR ex VAT"
+               (f"Margin {quote.gross_margin_percent}% on {money(quote.subtotal_sar_ex_vat)} SAR ex VAT"
                 if quote.complete else f"Quote incomplete: {len(quote.missing_costs)} line(s) need a T-TECKS quote")]
     conditions = [f"Resolve blocking issue {b}" for b in compliance.blocking_issues]
     conditions += [f"Get T-TECKS cost for {m}" for m in quote.missing_costs]
@@ -479,10 +480,12 @@ def review_memo(tender: Tender, verification: BuyerVerification, fit: FitReport,
     steps = []
     if on_etimad(tender):
         steps.append("Partner buys the tender documents on Etimad and checks the full conditions")
-    steps += ["Send the questions list to T-TECKS and get a signed quote", "Get the T-TECKS authorization letter",
-              "Arrange the bid guarantee with the bank", "Fill placeholders, then approve this package"]
+    steps += ["Answer the open engineering questions and enter unit costs in the T-TECKS price list"]
+    if compliance.bidder_route == "SAUDI_PARTNER":
+        steps.append("Sign the T-TECKS authorization letter naming the Saudi partner")
+    steps += ["Arrange the bid guarantee with the bank", "Fill placeholders, then approve this package"]
     if tender.submission_deadline:
-        who = "Partner uploads" if compliance.bidder_route == "SAUDI_PARTNER" else "ADAM submits"
+        who = "Partner uploads" if compliance.bidder_route == "SAUDI_PARTNER" else "T-TECKS submits"
         steps.append(f"{who} the offer by hand before {tender.submission_deadline}")
     memo = GoNoGoMemo(tender_ref=tender.tender_ref, recommendation="GO", score=sum(sc.values()), scorecard=sc,
                       reasons=reasons, conditions=conditions, open_questions=fit.questions_for_ttecks + quote.missing_costs,

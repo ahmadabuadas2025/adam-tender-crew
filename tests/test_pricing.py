@@ -1,14 +1,14 @@
 """Tests 1 and 2: pricing formula and missing costs."""
 import pytest
 
-from adam_tender.tools.pricing import calculate_quote
+from ttecks_tender.tools.pricing import calculate_quote
 from tests.dry_run_pipeline import SAMPLE_PRICE_LIST
 
 
 def test_formula_on_known_inputs():
-    # PLCA-0033 costs 6,400 USD in the SAMPLE list. Route ADAM_DIRECT -> no commission.
+    # PLCA-0033 costs 6,400 USD in the SAMPLE list. Route TTECKS_DIRECT -> no commission.
     res = calculate_quote([{"product_id": "PLCA-0033", "qty": 6}], training_days=10, trips=2,
-                          route="ADAM_DIRECT", price_list_path=SAMPLE_PRICE_LIST)
+                          route="TTECKS_DIRECT", price_list_path=SAMPLE_PRICE_LIST)
     q = res["quote"]
     # Hand calculation of section 7.3:
     cost_sar = 6400 * 3.75                                       # 24,000
@@ -26,7 +26,7 @@ def test_formula_on_known_inputs():
     assert q.subtotal_sar_ex_vat == pytest.approx(218533.50 + 46000, abs=0.001)
     assert q.vat_sar == pytest.approx(264533.50 * 0.15, abs=0.01)
     assert q.total_sar_inc_vat == pytest.approx(q.subtotal_sar_ex_vat + q.vat_sar, abs=0.001)
-    assert q.adam_gross_margin_sar == pytest.approx(218533.50 - base * 6, abs=0.05)
+    assert q.gross_margin_sar == pytest.approx(218533.50 - base * 6, abs=0.05)
     assert q.complete is True
     assert q.bid_bond_amount_sar == pytest.approx(q.total_sar_inc_vat * 0.01, abs=0.01)
 

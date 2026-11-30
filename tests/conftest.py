@@ -13,14 +13,14 @@ FIXTURES = Path(__file__).parent / "fixtures"
 @pytest.fixture(autouse=True)
 def fixtures_as_inbox(monkeypatch):
     """Sample tenders live in tests/fixtures, never in the real inbox."""
-    from adam_tender import settings
+    from ttecks_tender import settings
     monkeypatch.setattr(settings, "INBOX", FIXTURES)
 
 
 @pytest.fixture()
 def isolated_outputs(tmp_path, monkeypatch):
     """Point every output path at a temp folder so tests never touch real packages."""
-    from adam_tender import approval, settings
+    from ttecks_tender import approval, settings
 
     out = tmp_path / "outputs"
     paths = {"OUTPUTS": out, "RUNS": out / "runs", "PENDING": out / "pending", "APPROVED": out / "approved",

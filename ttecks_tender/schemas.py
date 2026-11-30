@@ -82,13 +82,13 @@ class Requirement(BaseModel):
     applies: bool
     status: Literal["met", "not_met", "unknown", "not_applicable"]
     action_needed: str | None = None
-    owner: Literal["ADAM", "TTECKS", "SAUDI_PARTNER", "BUYER"] | None = None
+    owner: Literal["TTECKS", "SAUDI_PARTNER", "BUYER"] | None = None
     blocking: bool
 
 
 class ComplianceReport(BaseModel):
     tender_ref: str | None = None
-    bidder_route: Literal["ADAM_DIRECT", "SAUDI_PARTNER", "ADAM_KSA_ENTITY", "NOT_ELIGIBLE"]
+    bidder_route: Literal["TTECKS_DIRECT", "SAUDI_PARTNER", "TTECKS_KSA_ENTITY", "NOT_ELIGIBLE"]
     route_reason: str
     requirements: list[Requirement]
     blocking_issues: list[str] = Field(default_factory=list)
@@ -117,8 +117,8 @@ class PriceQuote(BaseModel):
     subtotal_sar_ex_vat: float | None = None
     vat_sar: float | None = None
     total_sar_inc_vat: float | None = None
-    adam_gross_margin_sar: float | None = None
-    adam_gross_margin_percent: float | None = None
+    gross_margin_sar: float | None = None
+    gross_margin_percent: float | None = None
     partner_commission_sar: float | None = None
     bid_bond_amount_sar: float | None = None
     assumptions: list[str] = Field(default_factory=list)

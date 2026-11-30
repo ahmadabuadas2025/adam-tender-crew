@@ -32,32 +32,28 @@ from .events import RunLog
 WINDOWS = (1, 7, 30)
 STORE = "opportunities.json"
 SITE = "https://mnaqasat.daall.sa"
-USER_AGENT = "Mozilla/5.0 (compatible; ADAM-Tender-Desk/0.2; read-only tender research)"
+USER_AGENT = "Mozilla/5.0 (compatible; TTECKS-Tender-Desk/0.3; read-only tender research)"
 PAGE_DELAY_S = 1.5
 MAX_PAGES = 10  # the public list stops after about 5 pages
 
 AR_MONTHS = {"يناير": 1, "فبراير": 2, "مارس": 3, "أبريل": 4, "ابريل": 4, "مايو": 5, "يونيو": 6, "يوليو": 7,
              "أغسطس": 8, "اغسطس": 8, "سبتمبر": 9, "أكتوبر": 10, "اكتوبر": 10, "نوفمبر": 11, "ديسمبر": 12}
 
-# Relevance vocabulary. Lowercased substring match on title, activity, tags and buyer.
-LAB = ["معمل", "معامل", "مختبر", "مختبرات", "ورش ", "ورشة", "وسائل تعليمية", "أجهزة تعليمية", "حقائب تدريبية",
-       "أجهزة تدريب", "معدات تدريب", "مدرب", "laboratory", " lab ", " labs ", "training equipment", "trainer",
-       "workshop"]
-TEACHING = ["تعليمية", "تعليمي", "تدريبية", "التدريب", "educational", "teaching"]
-MEDICAL = ["طبي", "الطبية", "أدوية", "الادوية", "صيدل", "مستشفى", "انعاش", "medical", "hospital"]
-FIELD = ["كهرب", "إلكترون", "الكترون", "ميكانيك", "هيدروليك", "نيوماتيك", "هوائية", "طاقة شمسية", "الطاقة المتجددة",
-         "متجددة", "رياح", "سيارات", "مركبات", "محركات", "تبريد", "تكييف", "أتمتة", "تحكم آلي", "روبوت", "plc",
-         "ميكاترونكس", "قياس", "electric", "electronic", "mechanic", "hydraulic", "pneumatic", "renewable", "solar",
-         "automotive", "vehicle", "hvac", "refrigeration", "automation", "robot", "mechatronic"]
-EDU = ["التدريب التقني", "التقني والمهني", "الكلية التقنية", "كلية", "كليات", "جامعة", "وزارة التعليم", "معهد",
-       "تعليم", "tvtc", "university", "college", "institute"]
-SUPPLY = ["توريد", "تجهيز", "شراء", "supply", "procurement of"]
-GOOD_ACTIVITY = ["تجارة الأدوات والآلات والأجهزة", "الأجهزة العلمية", "الأجهزة الكهربائية", "الأجهزة التعليمية",
-                 "تقنية المعلومات"]
-OFF_TOPIC = ["تشطيب", "نظافة", "إعاشة", "اعاشة", "تغذية", "ضيافة", "حراسة", "تأمين طبي", "صيانة مباني", "مقاولات",
-             "إنشاء", "انشاء", "ترميم", "أثاث", "اثاث", "مواد غذائية", "تموين", "طباعة", "نقل ", "إسكان", "طرق",
-             "سفلتة", "أشجار", "زراعة", "مياه", "صرف صحي", "قطع غيار", "صيانة", "اصلاح", "إصلاح", "معايرة", "رخص", "تراخيص",
-             "اشتراك", "استشار", "catering", "cleaning", "security guard", "spare part", "maintenance", "license"]
+# Relevance vocabulary lives in knowledge/tender_keywords.yaml.
+_AR_FOLD = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه"})
+
+
+def norm(text: str) -> str:
+    """Lowercase and fold Arabic spelling variants so keyword matching is forgiving."""
+    return re.sub(r"[ً-ْـ]", "", (text or "").lower()).translate(_AR_FOLD)
+
+
+def keywords() -> dict:
+    raw = settings.load_yaml("tender_keywords.yaml")
+    terms = lambda xs: [(w, norm(w)) for w in xs or []]  # noqa: E731
+    return {"families": {name: terms(ws) for name, ws in (raw.get("families") or {}).items()},
+            **{k: terms(raw.get(k)) for k in ("training", "education_buyers", "supply", "off_topic",
+                                                "science_medical", "good_activities")}}
 
 
 # ---------------------------------------------------------------- fetching
@@ -194,19 +190,28 @@ def save_cache(cache: dict) -> None:
 
 
 # ---------------------------------------------------------------- scoring
-def relevance(item: dict) -> tuple[int, list[str]]:
-    # The site's own topic tags are broad ("medical and laboratories"), so they are not scored.
-    blob = " " + " ".join(str(x) for x in [item.get("title"), item.get("activity"), item.get("buyer")]
-                          if x).lower() + " "
-    hits = lambda words: sorted({w.strip() for w in words if w in blob})  # noqa: E731
-    lab, field, edu, sup, off = hits(LAB), hits(FIELD), hits(EDU), hits(SUPPLY), hits(OFF_TOPIC)
-    teach, med = hits(TEACHING), hits(MEDICAL)
-    good_act = any(a in (item.get("activity") or "") for a in GOOD_ACTIVITY)
-    score = (35 * bool(lab) + min(24, 12 * len(field)) + 20 * bool(edu) + 10 * bool(teach)
-             + 10 * bool(sup) + 5 * good_act - 35 * bool(off) - 20 * bool(med))
-    if not lab:
-        score = min(score, 50)  # "strong" needs a lab, workshop or trainer word
-    return max(0, min(100, score)), lab + field + edu + teach
+def relevance(item: dict, kw: dict | None = None) -> tuple[int, list[str], list[str]]:
+    """Score 0-100 for T-TECKS training equipment. Returns (score, matched words, product families).
+
+    Strong (55+) needs both a training-lab word and a T-TECKS product family word. The site's own topic
+    tags are broad ("medical and laboratories"), so they are not scored.
+    """
+    kw = kw or keywords()
+    blob = " " + norm(" ".join(str(item.get(k) or "") for k in ("title", "activity", "buyer"))) + " "
+    hits = lambda terms: [w.strip() for w, n in terms if n in blob]  # noqa: E731
+    fams = {name: hits(terms) for name, terms in kw["families"].items()}
+    fams = {k: v for k, v in fams.items() if v}
+    train, edu, sup = hits(kw["training"]), hits(kw["education_buyers"]), hits(kw["supply"])
+    off, sci = hits(kw["off_topic"]), hits(kw["science_medical"])
+    good_act = any(n in norm(item.get("activity") or "") for _, n in kw["good_activities"])
+    score = (30 * bool(train) + (25 if fams else 0) + 10 * (len(fams) > 1) + 20 * bool(edu) + 10 * bool(sup)
+             + 5 * good_act - 40 * bool(off) - 40 * bool(sci))
+    if not train:
+        score = min(score, 25)  # product words without any lab or training word: a normal purchase
+    elif not fams:
+        score = min(score, 35 if edu else 25)  # a teaching lab, product unclear: "possible" for education buyers
+    words = list(dict.fromkeys(train + [w for ws in fams.values() for w in ws] + edu))
+    return max(0, min(100, score)), words, sorted(fams)
 
 
 def tier(score: int) -> str:
@@ -307,13 +312,14 @@ def discover(days: int = 7, run: RunLog | None = None, fetcher=fetch, delay: flo
                     found.setdefault(ref, {k: v for k, v in c.items() if k != "excerpt"})
 
         old = load_store().get("items", {})
+        kw = keywords()
         items: dict[str, dict] = {}
         for oid, c in found.items():
             if c.get("closes") and date.fromisoformat(c["closes"]) < today:
                 continue
-            score, words = relevance(c)
+            score, words, fams = relevance(c, kw)
             prev = old.get(oid, {})
-            c.update(score=score, tier=tier(score), matched_words=words, found_at=prev.get("found_at", _now_iso()),
+            c.update(score=score, tier=tier(score), matched_words=words, families=fams, found_at=prev.get("found_at", _now_iso()),
                      days_left=(date.fromisoformat(c["closes"]) - today).days if c.get("closes") else None,
                      status=prev.get("status", "new"), run_id=prev.get("run_id"), inbox_file=prev.get("inbox_file"))
             items[oid] = c
@@ -330,9 +336,15 @@ def discover(days: int = 7, run: RunLog | None = None, fetcher=fetch, delay: flo
 
 
 def list_opportunities(include_hidden: bool = False, min_tier: str = "medium") -> list[dict]:
+    """Saved opportunities, re-scored with the current keyword list so edits apply without a new search."""
     order = {"high": 0, "medium": 1, "low": 2}
-    items = [i for i in load_store().get("items", {}).values()
-             if (include_hidden or i.get("status") != "hidden") and order[i["tier"]] <= order[min_tier]]
+    kw = keywords()
+    items = []
+    for i in load_store().get("items", {}).values():
+        score, words, fams = relevance(i, kw)
+        i = i | {"score": score, "tier": tier(score), "matched_words": words, "families": fams}
+        if (include_hidden or i.get("status") != "hidden") and order[i["tier"]] <= order[min_tier]:
+            items.append(i)
     return sorted(items, key=lambda i: (order[i["tier"]], -(i.get("score") or 0), i.get("closes") or "9999"))
 
 

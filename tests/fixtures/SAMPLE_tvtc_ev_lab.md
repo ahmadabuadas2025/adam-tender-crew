@@ -1,6 +1,6 @@
 # SAMPLE - NOT A REAL TENDER
 
-This is a fictional tender written for testing the ADAM Tender Crew.
+This is a fictional tender written for testing the T-TECKS Tender Crew.
 
 **Buyer:** TVTC College of Technology, Riyadh
 **Buyer type:** tvtc (government)

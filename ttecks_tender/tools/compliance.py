@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from .. import settings
 from ._base import logged_call, to_text
 
-SAUDI_ROUTES = {"SAUDI_PARTNER", "ADAM_KSA_ENTITY"}
+SAUDI_ROUTES = {"SAUDI_PARTNER", "TTECKS_KSA_ENTITY"}
 
 
 def _applies(cond: dict, buyer_type: str, on_etimad: bool, route: str, categories: set[str], product_ids: set[str]) -> bool:
@@ -23,7 +23,7 @@ def _applies(cond: dict, buyer_type: str, on_etimad: bool, route: str, categorie
         return False
     if "routes" in cond and route not in cond["routes"]:
         return False
-    if cond.get("foreign_bidder") and route != "ADAM_DIRECT":
+    if cond.get("foreign_bidder") and route != "TTECKS_DIRECT":
         return False
     if cond.get("saudi_bidder") and route not in SAUDI_ROUTES:
         return False
@@ -50,7 +50,7 @@ def checklist(buyer_type: str, on_etimad: bool, bidder_route: str, item_categori
 class ComplianceInput(BaseModel):
     buyer_type: str = Field(..., description="government | university | tvtc | school | private | other")
     on_etimad: bool = Field(..., description="Is the tender published on Etimad?")
-    bidder_route: str = Field(..., description="ADAM_DIRECT | SAUDI_PARTNER | ADAM_KSA_ENTITY")
+    bidder_route: str = Field(..., description="TTECKS_DIRECT | SAUDI_PARTNER | TTECKS_KSA_ENTITY")
     item_categories: list[str] = Field(default_factory=list, description="T-TECKS categories of matched items")
     product_ids: list[str] = Field(default_factory=list, description="Matched T-TECKS product ids")
 

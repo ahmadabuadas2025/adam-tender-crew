@@ -10,23 +10,23 @@ import time
 from pathlib import Path
 from typing import Any
 
-from adam_tender import logic, settings
-from adam_tender.events import AGENTS, RunLog
-from adam_tender.narrate import describe
-from adam_tender.package import mark_seen, write_package, write_rejected
-from adam_tender.schemas import BuyerVerification, PriceQuote
-from adam_tender.tools._base import logged_call
-from adam_tender.tools.buyer_check import verify_buyer
-from adam_tender.tools.catalog_search import search_catalog
-from adam_tender.tools.company_profile import get_profile
-from adam_tender.tools.compliance import checklist
-from adam_tender.tools.pricing import calculate_quote
+from ttecks_tender import logic, settings
+from ttecks_tender.events import AGENTS, RunLog
+from ttecks_tender.narrate import describe
+from ttecks_tender.package import mark_seen, write_package, write_rejected
+from ttecks_tender.schemas import BuyerVerification, PriceQuote
+from ttecks_tender.tools._base import logged_call
+from ttecks_tender.tools.buyer_check import verify_buyer
+from ttecks_tender.tools.catalog_search import search_catalog
+from ttecks_tender.tools.company_profile import get_profile
+from ttecks_tender.tools.compliance import checklist
+from ttecks_tender.tools.pricing import calculate_quote
 
 FIXTURES = __import__("pathlib").Path(__file__).parent / "fixtures"
 SAMPLE_PRICE_LIST = FIXTURES / "ttecks_price_list.SAMPLE.csv"
-from adam_tender.tools.sources import get_sources
-from adam_tender.tools.templates import get_template
-from adam_tender.tools.tender_reader import read_tender_file
+from ttecks_tender.tools.sources import get_sources
+from ttecks_tender.tools.templates import get_template
+from ttecks_tender.tools.tender_reader import read_tender_file
 
 AGENT_NAMES = dict(AGENTS)
 SAMPLE_FILE = "SAMPLE_tvtc_ev_lab.md"
@@ -116,7 +116,7 @@ def _pipeline(run: RunLog, file: str, pace: float, price_list: Path | None, samp
 
     # 4. Compliance ------------------------------------------------------------
     with Step(run, "compliance", "Decide the bidder route and list every requirement", pace) as s:
-        logged_call("company_profile", get_profile, section="adam")
+        logged_call("company_profile", get_profile, section="ttecks")
         route, _ = logic.choose_route(tender)
         pids = [l.ttecks_product_id for l in fit.lines if l.ttecks_product_id]
         logged_call("compliance_checklist", checklist, buyer_type=tender.buyer_type, on_etimad=logic.on_etimad(tender),

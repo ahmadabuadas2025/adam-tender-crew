@@ -1,8 +1,8 @@
-# ADAM Tender Crew
+# T-TECKS Tender Crew
 
 Finds Saudi Arabian government tenders, scores them for **T-TECKS** training equipment, and runs a
-seven-agent CrewAI crew that checks, matches, prices and drafts a bid for **ADAM Data Services**.
-T-TECKS (Amman, Jordan) manufactures and delivers.
+seven-agent CrewAI crew that checks, matches, prices and drafts a bid. T-TECKS (Amman, Jordan) designs,
+manufactures, bids and delivers; for Etimad tenders a Saudi partner (CR holder) is the bidder of record.
 
 > **The system never submits, emails, uploads, pays or signs anything.** Its last action is to
 > write a package to `outputs/pending/`. A person approves it, and a person submits it by hand.
@@ -15,13 +15,18 @@ python -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
 copy .env.example .env          # then add at least one model key (see below)
 
-.venv\Scripts\python -m adam_tender web     # dashboard on http://127.0.0.1:8765
+.venv\Scripts\python -m ttecks_tender web     # dashboard on http://127.0.0.1:8765
 ```
 
 ## How you use it
 
 1. **Opportunities tab.** Pick *Last day*, *7 days* or *30 days* and choose **Find opportunities**.
    The app reads the public list of new Etimad tenders and scores each one for T-TECKS equipment.
+   **Strong** means the tender asks for teaching or training lab equipment *and* names a T-TECKS
+   product family (electronics, automation and PLC, renewable energy, automotive and EV, electrical
+   machines, HVAC). **Possible** means an education buyer is equipping a lab but the product is unclear.
+   Research, medical, IT and ordinary purchases (cars, generators, building solar) are scored low.
+   The word lists are in `knowledge/tender_keywords.yaml`; edit them and the list re-scores itself.
    This uses **no AI and costs nothing**. The first 7- or 30-day search reads a few hundred public
    pages (several minutes); later searches reuse the cache and take a minute or two.
 2. On a promising tender, choose **Run the crew**. The listing is saved to `tenders/inbox/` and the
@@ -43,7 +48,7 @@ Reference numbers are Etimad's; always confirm a tender on Etimad before acting 
 
 Free tiers have daily limits, so the crew uses a **fallback chain**: list several providers in
 `.env` and when one runs out in the middle of a run, the crew retries that step on the next one.
-Check them any time with `python -m adam_tender check-llm` or **Check models** on the Agents tab.
+Check them any time with `python -m ttecks_tender check-llm` or **Check models** on the Agents tab.
 
 | Provider | Cost | Notes (limits change often; check the provider's page) |
 |---|---|---|
@@ -81,19 +86,19 @@ GO_WITH_CONDITIONS; unknown facts become `[PLACEHOLDER: ...]` and block approval
 ## CLI
 
 ```powershell
-python -m adam_tender find --days 7            # free opportunity search (1, 7 or 30)
-python -m adam_tender run --opportunity <ref>  # crew on one opportunity
-python -m adam_tender run --file <name>        # crew on a file in tenders/inbox/
-python -m adam_tender check-llm                # which model keys work right now
-python -m adam_tender list                     # packages waiting for approval
-python -m adam_tender approve <package_id> --by "Name" --note "..."
-python -m adam_tender reject  <package_id> --by "Name" --reason "..."
+python -m ttecks_tender find --days 7            # free opportunity search (1, 7 or 30)
+python -m ttecks_tender run --opportunity <ref>  # crew on one opportunity
+python -m ttecks_tender run --file <name>        # crew on a file in tenders/inbox/
+python -m ttecks_tender check-llm                # which model keys work right now
+python -m ttecks_tender list                     # packages waiting for approval
+python -m ttecks_tender approve <package_id> --by "Name" --note "..."
+python -m ttecks_tender reject  <package_id> --by "Name" --reason "..."
 python -m pytest                               # tests (use fixtures, no network, no key)
 ```
 
 ## Before real bids
 
 Items marked **[FILL]** and **[VERIFY]** in `knowledge/` must be completed: the T-TECKS price list
-(until then every line is `NEEDS_TTECKS_QUOTE`), company facts and the ADAM–T-TECKS agreement, a
+(until then every line is `NEEDS_TTECKS_QUOTE`), T-TECKS company facts, a
 Saudi partner (CR holder) for Etimad tenders, 60 Hz versions and SABER classification, and a Saudi
 procurement lawyer's review of KSA-01, KSA-02, KSA-08 and KSA-10.

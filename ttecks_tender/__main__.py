@@ -1,4 +1,4 @@
-"""CLI: python -m adam_tender <command>.
+"""CLI: python -m ttecks_tender <command>.
 
 Commands: dry-run, scout, run, list, approve, reject, web.
 Nothing here submits, emails or uploads. Approval moves a folder and prints the manual next steps.
@@ -18,7 +18,7 @@ from . import approval, settings
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")  # Arabic text and arrows on Windows consoles
 
-app = typer.Typer(add_completion=False, help="ADAM Tender Crew. Finds, checks, prices and drafts bids. Never submits.")
+app = typer.Typer(add_completion=False, help="T-TECKS Tender Crew. Finds, checks, prices and drafts bids. Never submits.")
 con = Console()
 
 
@@ -47,7 +47,7 @@ def find(days: int = typer.Option(7, help="Published in the last 1, 7 or 30 days
         t.add_row(f"{i['score']} {i['tier']}", i["ref"], (i.get("title") or "")[:60], (i.get("buyer") or "")[:30],
                   str(i.get("published")), f"{i.get('closes')} ({i.get('days_left')}d)")
     con.print(t)
-    con.print("Run the crew on one: python -m adam_tender run --opportunity <Ref>")
+    con.print("Run the crew on one: python -m ttecks_tender run --opportunity <Ref>")
 
 
 @app.command("check-llm")
@@ -80,7 +80,7 @@ def run(file: Optional[str] = typer.Option(None, help="Tender file in tenders/in
         try:
             jobs.append({"file": discovery.to_inbox(opportunity).name})
         except KeyError:
-            con.print(f"No opportunity {opportunity}. Run `python -m adam_tender find` first."); raise typer.Exit(1)
+            con.print(f"No opportunity {opportunity}. Run `python -m ttecks_tender find` first."); raise typer.Exit(1)
     if not jobs:
         con.print("Give --file, --all-inbox or --opportunity."); raise typer.Exit(1)
     for job in jobs:
@@ -146,7 +146,7 @@ def web(port: int = typer.Option(8765), host: str = typer.Option("127.0.0.1"),
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         if s.connect_ex((host, port)) == 0:
             con.print(f"[yellow]Port {port} is already in use.[/yellow] The dashboard may already be running: "
-                      f"open http://{host}:{port}\nOr start another copy with: python -m adam_tender web --port {port + 1}")
+                      f"open http://{host}:{port}\nOr start another copy with: python -m ttecks_tender web --port {port + 1}")
             raise typer.Exit(1)
 
     from .web.app import app as web_app  # import errors show here, not inside uvicorn

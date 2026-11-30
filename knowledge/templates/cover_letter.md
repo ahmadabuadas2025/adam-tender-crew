@@ -12,7 +12,6 @@ We are pleased to submit our technical and financial offer for the above tender.
 **Bidder of record:** {{bidder_of_record}}
 **Route:** {{bidder_route}}
 **Manufacturer:** T-Tecks (Technical Education and Training Equipment), Amman, Jordan
-**Authorized partner:** {{adam_legal_name}}
 
 We confirm that this offer is valid for {{validity_days}} days from the submission deadline ({{submission_deadline}}) and that we accept the tender's general conditions, except for the deviations listed in the technical proposal.
 

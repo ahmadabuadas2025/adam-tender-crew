@@ -1,4 +1,4 @@
-/* ADAM Tender Desk: a bid dossier that collects one stamp per desk. */
+/* T-TECKS Tender Desk: a bid dossier that collects one stamp per desk. */
 :root {
   --paper: #EDF0EA;
   --sheet: #F8F9F6;
@@ -325,6 +325,8 @@ table.data tfoot td { font-weight: 600; border-bottom: 0; }
 .o-meta { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: var(--t-xs); color: var(--ink-2); }
 .o-meta span[dir] { font-family: var(--f-ar); }
 .o-meta .urgent { color: var(--crimson); font-weight: 600; }
+.o-fits { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; font-size: var(--t-xs); color: var(--ink-2); margin-bottom: 0.25rem; }
+.o-fits span { border: 1px solid var(--cobalt); color: var(--cobalt); border-radius: 3px; padding: 0 0.4rem; font-weight: 600; }
 .o-words { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; font-size: var(--t-xs); color: var(--ink-3); }
 .o-words span { background: var(--cobalt-wash); color: var(--cobalt); border-radius: 3px; padding: 0 0.35rem; font-family: var(--f-ar); }
 .o-actions { display: grid; gap: 0.35rem; justify-items: stretch; min-width: 9.5rem; }

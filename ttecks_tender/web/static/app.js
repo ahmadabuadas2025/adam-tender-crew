@@ -1,4 +1,4 @@
-// ADAM Tender Desk. Talks only to this local server's /api/ endpoints.
+// T-TECKS Tender Desk. Talks only to this local server's /api/ endpoints.
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -311,7 +311,7 @@ const RENDER = {
     <tfoot><tr><td colspan="3">Subtotal ex VAT</td><td class="n">${money(q.subtotal_sar_ex_vat)}</td></tr>
     <tr><td colspan="3">VAT 15%</td><td class="n">${money(q.vat_sar)}</td></tr>
     <tr><td colspan="3">Total inc VAT</td><td class="n">${money(q.total_sar_inc_vat)}</td></tr></tfoot></table>` +
-    kv([["ADAM gross margin", q.adam_gross_margin_sar != null ? `${money(q.adam_gross_margin_sar)} SAR (${esc(q.adam_gross_margin_percent)}%)` : "—"],
+    kv([["Gross margin", q.gross_margin_sar != null ? `${money(q.gross_margin_sar)} SAR (${esc(q.gross_margin_percent)}%)` : "—"],
         ["Bid bond", q.bid_bond_amount_sar != null ? `${money(q.bid_bond_amount_sar)} SAR` : "—"]]) + list("Assumptions", q.assumptions),
 
   writer: (p) => `<p>Five documents drafted. Every fact that could not be verified is left as a placeholder for a person to fill.</p>` +
@@ -364,6 +364,7 @@ async function loadOpps() {
           <span class="${urgent ? "urgent" : ""}">${esc(left)}</span>
           ${o.document_fee_sar ? `<span>Documents ${esc(o.document_fee_sar)} SAR</span>` : ""}
           ${o.activity ? `<span dir="auto">${esc(o.activity)}</span>` : ""}</p>
+        ${o.families?.length ? `<p class="o-fits">Fits T-TECKS ${o.families.map((f) => `<span>${esc(f)}</span>`).join("")}</p>` : ""}
         ${o.matched_words?.length ? `<p class="o-words">Matched: ${o.matched_words.map((w) => `<span dir="auto">${esc(w)}</span>`).join("")}</p>` : ""}
       </div>
       <div class="o-actions">
@@ -373,7 +374,7 @@ async function loadOpps() {
         <button class="linkish" data-hide="${esc(o.id)}" data-undo="${o.status === "hidden"}">${o.status === "hidden" ? "Show again" : "Hide"}</button>
       </div>
     </li>`;
-  }).join("") || `<li class="empty big">${data.updated ? "No relevant open tenders in this window. Try 30 days or show less relevant ones." : "No search yet. Pick a time window and choose Find opportunities."}</li>`;
+  }).join("") || `<li class="empty big">${data.updated ? "No open tender in this window matches T-TECKS products. Try 30 days, or show the weaker matches." : "No search yet. Pick a time window and choose Find opportunities."}</li>`;
   $$("#opps [data-run]").forEach((b) => b.addEventListener("click", () => runOpp(b.dataset.run, b)));
   $$("#opps [data-hide]").forEach((b) => b.addEventListener("click", async () => {
     await api(`/api/opportunities/${encodeURIComponent(b.dataset.hide)}/hide`, { method: "POST", body: JSON.stringify({ undo: b.dataset.undo === "true" }) });
@@ -479,7 +480,7 @@ async function openPackage(id, status) {
     <div class="facts">
       ${memo.score != null ? `<div><span>Score</span><b>${esc(memo.score)}/100</b></div>` : ""}
       ${quote.total_sar_inc_vat != null ? `<div><span>Total inc VAT</span><b>SAR ${money(quote.total_sar_inc_vat)}</b></div>` : quote.lines ? `<div><span>Total</span><b>Needs quote</b></div>` : ""}
-      ${quote.adam_gross_margin_percent != null ? `<div><span>ADAM margin</span><b>${esc(quote.adam_gross_margin_percent)}%</b></div>` : ""}
+      ${quote.gross_margin_percent != null ? `<div><span>Margin</span><b>${esc(quote.gross_margin_percent)}%</b></div>` : ""}
       ${days != null ? `<div><span>Deadline</span><b>${esc(meta.submission_deadline)}${days >= 0 ? `, ${days} days` : ", passed"}</b></div>` : ""}
       ${meta.bidder_route ? `<div><span>Bidder route</span><b>${esc(human(meta.bidder_route))}</b></div>` : ""}
     </div>

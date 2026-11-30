@@ -1,0 +1,321 @@
+# Words the opportunity search uses to score Saudi tenders for T-TECKS (from the T-TECKS domain brief, section 6).
+# Matching ignores Arabic hamza forms (أ إ آ = ا), ى/ي, ة/ه, diacritics and letter case.
+# A tender scores "Strong" only when it has a training-lab word AND a T-TECKS product family word.
+# Edit freely: changes apply the next time the Opportunities tab loads.
+
+# The product families T-TECKS builds. Names follow the catalog categories.
+families:
+  Electronics & embedded:
+    - إلكترونيات
+    - الدوائر الكهربائية
+    - دوائر كهربائية
+    - الدوائر الرقمية
+    - الإلكترونيات الرقمية
+    - المنطق الرقمي
+    - معالجات دقيقة
+    - المعالجات الدقيقة
+    - المتحكمات الدقيقة
+    - متحكمات دقيقة
+    - المتحكم الدقيق
+    - أردوينو
+    - الأنظمة المدمجة
+    - أنظمة مدمجة
+    - إنترنت الأشياء
+    - الاتصالات الرقمية
+    - electronics
+    - digital logic
+    - microcontroller
+    - microprocessor
+    - embedded
+    - fpga
+    - arduino
+    - internet of things
+    - " iot "
+  Automation & control:
+    - المتحكم المنطقي
+    - المتحكمات المنطقية
+    - " plc"
+    - التحكم الآلي
+    - التحكم الالي
+    - التحكم
+    - أتمتة
+    - الأتمتة
+    - هيدروليك
+    - الهيدروليكا
+    - نيوماتيك
+    - الهوائيات
+    - ميكاترونكس
+    - ميكاترونيكس
+    - روبوت
+    - الروبوتات
+    - الذراع الآلي
+    - ذراع آلي
+    - العمليات الصناعية
+    - automation
+    - pneumatic
+    - hydraulic
+    - mechatronic
+    - robot
+    - process control
+    - fluid power
+  Renewable energy:
+    - الطاقة المتجددة
+    - طاقة متجددة
+    - الطاقة الشمسية
+    - طاقة شمسية
+    - الخلايا الشمسية
+    - الخلايا الكهروضوئية
+    - كهروضوئية
+    - طاقة الرياح
+    - توربين
+    - خلايا الوقود
+    - خلية وقود
+    - الهيدروجين
+    - renewable
+    - solar
+    - photovoltaic
+    - wind turbine
+    - wind energy
+    - fuel cell
+    - hydrogen
+  Automotive & EV:
+    - السيارات الكهربائية
+    - المركبات الكهربائية
+    - السيارات الهجينة
+    - المركبات الهجينة
+    - ميكانيكا السيارات
+    - ميكانيكا المركبات
+    - ميكانيكا
+    - كهرباء السيارات
+    - كهرباء المركبات
+    - محركات السيارات
+    - إدارة المحرك
+    - حقن الوقود
+    - السيارات
+    - المركبات
+    - المحركات
+    - automotive
+    - electric vehicle
+    - hybrid vehicle
+    - engine
+  Electrical power & machines:
+    - الآلات الكهربائية
+    - آلات كهربائية
+    - المحركات والمولدات
+    - المحولات
+    - إلكترونيات القوى
+    - القوى الكهربائية
+    - أنظمة القوى
+    - التمديدات الكهربائية
+    - التركيبات الكهربائية
+    - المنازل الذكية
+    - المنزل الذكي
+    - الكهرباء
+    - كهربائية
+    - الكهربائي
+    - electrical machines
+    - electric machines
+    - transformer
+    - power electronics
+    - power systems
+    - electrical installation
+    - smart home
+  HVAC & refrigeration:
+    - التبريد والتكييف
+    - تبريد وتكييف
+    - التكييف والتبريد
+    - التكييف
+    - التبريد
+    - hvac
+    - refrigeration
+    - air conditioning
+
+# Words that say the tender is for teaching or training equipment, or a lab or workshop.
+training:
+  - معمل
+  - معامل
+  - مختبر
+  - مختبرات
+  - ورشة
+  - ورش
+  - تعليمية
+  - تعليمي
+  - تدريبية
+  - تدريبي
+  - أجهزة تدريب
+  - جهاز تدريب
+  - منصة تدريب
+  - لوحة تدريبية
+  - لوحات تدريبية
+  - وسائل تعليمية
+  - حقائب تدريبية
+  - حقيبة تدريبية
+  - مجسمات
+  - trainer
+  - training equipment
+  - training kit
+  - educational
+  - didactic
+  - laboratory
+  - " lab"
+  - workshop
+
+# Buyers who equip teaching labs.
+education_buyers:
+  - جامعة
+  - كلية
+  - كليات
+  - معهد
+  - المعاهد
+  - التدريب التقني
+  - التقني والمهني
+  - وزارة التعليم
+  - إدارة التعليم
+  - مدارس
+  - مدرسة
+  - الهيئة الملكية
+  - أكاديمية
+  - university
+  - college
+  - institute
+  - academy
+  - tvtc
+
+supply:
+  - توريد
+  - تجهيز
+  - شراء
+  - supply
+  - procurement
+
+# Not something T-TECKS makes or sells: lowers the score a lot.
+off_topic:
+  - تشطيب
+  - نظافة
+  - إعاشة
+  - تغذية
+  - ضيافة
+  - حراسة
+  - تأمين طبي
+  - صيانة
+  - إصلاح
+  - معايرة
+  - قطع غيار
+  - مقاولات
+  - إنشاء
+  - ترميم
+  - أثاث
+  - مواد غذائية
+  - تموين
+  - طباعة
+  - إسكان
+  - سفلتة
+  - أشجار
+  - زراعة
+  - مياه
+  - صرف صحي
+  - رخص
+  - تراخيص
+  - اشتراك
+  - استشار
+  - دورات
+  - دورة تدريبية
+  - برامج تدريبية
+  - تأهيل
+  - ورش عمل
+  - ورشة عمل
+  - فعاليات
+  - مناسبات
+  - معارض
+  - خيام
+  - ملابس
+  - عباءات
+  - مشالح
+  - رعاية
+  - اللغة
+  - سيدان
+  - دفع رباعي
+  - حافلات
+  - باصات
+  - تأجير
+  - استئجار
+  - شحن
+  - وقود
+  - ديزل
+  - بنزين
+  - زيت
+  - كفرات
+  - إطارات
+  - بطاريات سيارات
+  - مولدات احتياطية
+  - مولد احتياطي
+  - للطوارئ
+  - عدادات
+  - قواطع
+  - محطة
+  - كاميرات
+  - مراقبة
+  - التحكم بالدخول
+  - مركز تحكم
+  - مركز التحكم
+  - شبكة
+  - الشبكات
+  - الشبكة اللاسلكية
+  - جدار ناري
+  - حاسب
+  - حاسوب
+  - برمجيات
+  - نظام معلومات
+  - منصة الوطنية
+  - التعليم الإلكتروني
+  - نظام إدارة التعلم
+  - غرفة تبريد
+  - ثلاجات
+  - catering
+  - cleaning
+  - security guard
+  - spare part
+  - maintenance
+  - license
+  - consult
+
+# Medical, health and science research equipment: T-TECKS does not make it.
+science_medical:
+  - طبي
+  - طبية
+  - أدوية
+  - صيدل
+  - مستشفى
+  - مستشفيات
+  - صحة
+  - الصحية
+  - صحي
+  - أسنان
+  - تمريض
+  - بحثية
+  - أبحاث
+  - كيمياء
+  - كيميائ
+  - كيماويات
+  - أحياء
+  - بيولوج
+  - حيوان
+  - مجهر
+  - فسيولوج
+  - تشريح
+  - جيولوج
+  - بيطري
+  - medical
+  - hospital
+  - chemical
+  - biolog
+  - microscope
+
+# Etimad activity names that fit equipment supply.
+good_activities:
+  - تجارة الأدوات والآلات والأجهزة
+  - الأجهزة العلمية
+  - الأجهزة الكهربائية
+  - الأجهزة التعليمية
+  - صنع المعدات الكهربائية
+  - أنشطة التعليم

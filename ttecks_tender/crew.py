@@ -400,7 +400,7 @@ def _run_live(run: RunLog, file: str | None, tender_in: Tender | None) -> dict:
     names = " → ".join(c["provider"] for c in chain.candidates)
     run.emit("run_started", f"Live run on {label} with {chain.cfg['model']}", mode="live", file=file,
              model=chain.cfg["model"], chain=names)
-    company = json.dumps(get_profile("adam")["adam"], ensure_ascii=False)
+    company = json.dumps(get_profile("ttecks")["ttecks"], ensure_ascii=False)
     inputs = {"tender_json": tender_json, "today": settings.today().isoformat(), "company": company,
               "min_days": settings.min_days_to_prepare(), "source_hint": hint}
     by_rules: list[str] = []

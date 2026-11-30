@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "adam-tender-crew"
+name = "ttecks-tender-crew"
 version = "0.1.0"
-description = "CrewAI system that finds, checks, prices and drafts Saudi education tender bids for ADAM Data Services and T-TECKS. Never submits anything."
+description = "CrewAI system that finds, checks, prices and drafts Saudi education tender bids for T-TECKS (Jordan). Never submits anything."
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 dependencies = [
@@ -28,13 +28,13 @@ dependencies = [
 dev = ["pytest"]
 
 [project.scripts]
-adam-tender = "adam_tender.__main__:app"
+ttecks-tender = "ttecks_tender.__main__:app"
 
 [tool.setuptools.packages.find]
-include = ["adam_tender*"]
+include = ["ttecks_tender*"]
 
 [tool.setuptools.package-data]
-adam_tender = ["config/*.yaml", "web/static/*"]
+ttecks_tender = ["config/*.yaml", "web/static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

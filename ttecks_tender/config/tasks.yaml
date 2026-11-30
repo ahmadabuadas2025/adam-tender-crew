@@ -51,9 +51,9 @@ compliance_task:
   output: ComplianceReport
   context: [scout_task, match_task]
   description: >
-    Decide the bidder route. Company facts: {company}. Read the company profile with company_profile. ADAM has
-    no Saudi CR unless the profile says so. For Etimad or government/TVTC tenders without an ADAM Saudi entity,
-    the route is SAUDI_PARTNER; for non-Etimad buyers that accept foreign suppliers it may be ADAM_DIRECT.
+    Decide the bidder route. Company facts: {company}. Read the company profile with company_profile. T-TECKS has
+    no Saudi CR unless the profile says so. For Etimad or government/TVTC tenders without a T-TECKS Saudi entity,
+    the route is SAUDI_PARTNER; for non-Etimad buyers that accept foreign suppliers it may be TTECKS_DIRECT.
     Call compliance_checklist with the buyer type, whether the tender is on Etimad, the route, and the matched
     product ids and categories. Turn every applicable rule into a Requirement (status unknown unless the
     profile proves met/not_met; the T-TECKS authorization letter is not_met when authorization_letter_on_file

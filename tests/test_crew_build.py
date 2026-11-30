@@ -1,8 +1,8 @@
 """The crew must build (agents, tasks, context wiring, guardrails) without calling any LLM."""
 import json
 
-from adam_tender import crew as crew_mod
-from adam_tender.events import RunLog
+from ttecks_tender import crew as crew_mod
+from ttecks_tender.events import RunLog
 
 
 def test_crew_builds_all_stages(isolated_outputs, monkeypatch):

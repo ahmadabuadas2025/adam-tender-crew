@@ -27,7 +27,7 @@ def describe(key: str, out) -> tuple[str, str, str]:
     if key == "pricing" and isinstance(out, PriceQuote):
         if out.complete:
             return (f"SAR {money(out.total_sar_inc_vat)}",
-                    f"Total {money(out.total_sar_inc_vat)} SAR inc VAT, margin {out.adam_gross_margin_percent}%", "ok")
+                    f"Total {money(out.total_sar_inc_vat)} SAR inc VAT, margin {out.gross_margin_percent}%", "ok")
         return "Needs T-TECKS quote", f"{len(out.missing_costs)} line(s) need a T-TECKS quote", "warn"
     if key == "writer" and isinstance(out, ProposalDraft):
         return (f"{len(out.placeholders)} placeholders",

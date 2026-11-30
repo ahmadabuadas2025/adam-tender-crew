@@ -43,8 +43,8 @@ def approval_md(pkg_id: str, memo: GoNoGoMemo, quote: PriceQuote, placeholders: 
     lines += ["", f"## Open placeholders ({len(placeholders)})", ""]
     lines += [f"- [ ] `{p}`" for p in placeholders] or ["- None"]
     lines += ["", "## How to decide", "",
-              f"    python -m adam_tender approve {pkg_id} --by \"Your name\" --note \"...\"",
-              f"    python -m adam_tender reject  {pkg_id} --by \"Your name\" --reason \"...\"", "",
+              f"    python -m ttecks_tender approve {pkg_id} --by \"Your name\" --note \"...\"",
+              f"    python -m ttecks_tender reject  {pkg_id} --by \"Your name\" --reason \"...\"", "",
               "Approving does not submit anything. A person submits by hand."]
     return "\n".join(lines) + "\n"
 

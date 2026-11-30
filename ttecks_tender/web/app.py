@@ -26,7 +26,7 @@ DOC_TITLES = {"00_GO_NO_GO_MEMO.md": "Go / no-go memo", "01_cover_letter.md": "C
               "04_compliance_matrix.md": "Compliance matrix", "05_arabic_summary.md": "Arabic summary",
               "APPROVAL.md": "Approval checklist", "REJECTED.md": "Why it was stopped"}
 
-app = FastAPI(title="ADAM Tender Desk", docs_url=None, redoc_url=None)
+app = FastAPI(title="T-TECKS Tender Desk", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 _threads: dict[str, threading.Thread] = {}
 

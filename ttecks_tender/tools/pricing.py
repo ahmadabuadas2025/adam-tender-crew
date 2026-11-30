@@ -54,7 +54,7 @@ def calculate_quote(
     lg, cert, svc = rules["logistics"], rules["certification"], rules["services"]
     fin, com, tax = rules["finance"], rules["commercial"], rules["tax"]
 
-    margin_pct = float(margin_override) if margin_override is not None else float(com["adam_target_margin_percent"])
+    margin_pct = float(margin_override) if margin_override is not None else float(com["target_margin_percent"])
     commission_pct = float(com["partner_commission_percent"]) if route == "SAUDI_PARTNER" else 0.0
     bid_bond_pct = float(bid_bond_percent) if bid_bond_percent is not None else float(fin["bid_bond_percent_default"])
     if margin_pct + commission_pct >= 100:
@@ -109,7 +109,7 @@ def calculate_quote(
         f"Clearance {lg['clearance_fixed_sar']} SAR + SABER {cert['saber_per_product_type_sar']} SAR spread over each line's quantity",
         f"Installation {svc['installation_percent']}%, warranty reserve {svc['warranty_reserve_percent']}%, contingency {com['contingency_percent']}%, payment delay {fin['payment_delay_cost_percent']}%",
         f"Bid bond {bid_bond_pct}% + performance bond {fin['performance_bond_percent']}% at {fin['bank_guarantee_fee_percent_per_year']}% bank fee",
-        f"ADAM margin {margin_pct}% of selling price{' (override)' if margin_override is not None else ''}; partner commission {commission_pct}% (route {route})",
+        f"Margin {margin_pct}% of selling price{' (override)' if margin_override is not None else ''}; partner commission {commission_pct}% (route {route})",
         f"Services: {training_days} training day(s) x {svc['training_per_day_sar']} SAR + {trips} trip(s) x {svc['travel_per_trip_sar']} SAR, passed through at cost",
     ]
     q = PriceQuote(tender_ref=tender_ref, lines=out_lines, services_sar=services, assumptions=assumptions,
@@ -124,11 +124,11 @@ def calculate_quote(
         margin = _r(subtotal - sum_base_cost - services - commission)
         q.subtotal_sar_ex_vat, q.vat_sar, q.total_sar_inc_vat = subtotal, vat, total
         q.partner_commission_sar = commission
-        q.adam_gross_margin_sar = margin
-        q.adam_gross_margin_percent = _r(margin / subtotal * 100) if subtotal else 0.0
+        q.gross_margin_sar = margin
+        q.gross_margin_percent = _r(margin / subtotal * 100) if subtotal else 0.0
         q.bid_bond_amount_sar = _r(total * bid_bond_pct / 100)
-        if q.adam_gross_margin_percent < float(com["adam_min_margin_percent"]):
-            flags.append(f"Margin {q.adam_gross_margin_percent}% is under the {com['adam_min_margin_percent']}% minimum")
+        if q.gross_margin_percent < float(com["min_margin_percent"]):
+            flags.append(f"Margin {q.gross_margin_percent}% is under the {com['min_margin_percent']}% minimum")
     else:
         priced = [l.line_total_sar_ex_vat for l in out_lines if l.line_total_sar_ex_vat is not None]
         flags.append(f"Incomplete: {len(missing)} line(s) need a T-TECKS quote. Priced lines so far total {_r(sum(priced))} SAR ex VAT.")
@@ -145,8 +145,8 @@ class PricingInput(BaseModel):
     lines: list[PricingLineIn] = Field(..., description="One entry per matched line")
     training_days: int = Field(0, description="Training days required by the tender")
     trips: int = Field(0, description="Number of T-TECKS engineer trips from Amman")
-    route: Literal["ADAM_DIRECT", "SAUDI_PARTNER", "ADAM_KSA_ENTITY", "NOT_ELIGIBLE"] = "SAUDI_PARTNER"
-    margin_override: float | None = Field(None, description="Optional ADAM margin % set by a human")
+    route: Literal["TTECKS_DIRECT", "SAUDI_PARTNER", "TTECKS_KSA_ENTITY", "NOT_ELIGIBLE"] = "SAUDI_PARTNER"
+    margin_override: float | None = Field(None, description="Optional Margin % set by a human")
     bid_bond_percent: float | None = Field(None, description="Bid bond % from the tender, if stated")
     tender_ref: str | None = None
 

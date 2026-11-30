@@ -1,8 +1,8 @@
 """Tests 3 and 4: buyer check (scam sample) and catalog search."""
-from adam_tender import logic
-from adam_tender.tools.buyer_check import verify_buyer
-from adam_tender.tools.catalog_search import search_catalog
-from adam_tender.tools.tender_reader import read_tender_file
+from ttecks_tender import logic
+from ttecks_tender.tools.buyer_check import verify_buyer
+from ttecks_tender.tools.catalog_search import search_catalog
+from ttecks_tender.tools.tender_reader import read_tender_file
 
 
 def _tender(name):
@@ -53,8 +53,8 @@ def test_negated_fee_is_not_a_red_flag():
 
 
 def test_llm_only_stop_is_downgraded_but_stays_suspicious():
-    from adam_tender.crew import _stricter
-    from adam_tender.schemas import BuyerVerification
+    from ttecks_tender.crew import _stricter
+    from ttecks_tender.schemas import BuyerVerification
     llm = BuyerVerification(buyer_name="X", deadline_ok=True, trust_level="suspicious", recommendation="stop",
                             red_flags=["invented"])
     det = {"trust_level": "verified", "recommendation": "proceed", "red_flags": [], "evidence": []}

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from adam_tender import discovery, settings
+from ttecks_tender import discovery, settings
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -30,11 +30,28 @@ def test_parse_detail_page():
 
 
 def test_relevance_ranks_training_labs_over_catering():
-    lab, _ = discovery.relevance({"title": "توريد أجهزة معامل الكهرباء والإلكترونيات للكلية التقنية",
-                                  "buyer": "المؤسسة العامة للتدريب التقني والمهني"})
-    food, _ = discovery.relevance({"title": "توريد وجبات إعاشة للطلاب", "buyer": "جامعة الملك سعود"})
-    assert discovery.tier(lab) == "high"
+    lab, _, fams = discovery.relevance({"title": "توريد أجهزة معامل الكهرباء والإلكترونيات للكلية التقنية",
+                                        "buyer": "المؤسسة العامة للتدريب التقني والمهني"})
+    food, _, _ = discovery.relevance({"title": "توريد وجبات إعاشة للطلاب", "buyer": "جامعة الملك سعود"})
+    assert discovery.tier(lab) == "high" and "Electronics & embedded" in fams
     assert discovery.tier(food) == "low"
+
+
+@pytest.mark.parametrize("title,buyer,want", [
+    ("توريد وتركيب أجهزة تدريبية لمعمل التبريد والتكييف", "الكلية التقنية بالرياض", "high"),
+    ("توريد أجهزة تدريب على المتحكمات المنطقية المبرمجة PLC", "المؤسسة العامة للتدريب التقني والمهني", "high"),
+    ("تجهيز معمل السيارات الكهربائية", "الكلية التقنية بجدة", "high"),
+    ("تأمين وتوريد المستلزمات التعليمية للمعامل", "جامعة أم القرى", "medium"),
+    # Not T-TECKS work: research/medical labs, building solar, fleet cars, computer labs.
+    ("توريد وتركيب وتشغيل اجهزة بحثية ومستلزمات وادوات معملية مركز الصحة الواحدة", "جامعة الملك فيصل", "low"),
+    ("تجهيز معمل فسيولوجية الجهد البدني وعلم الحركة", "جامعة حائل", "low"),
+    ("توريد وتركيب ألواح طاقة شمسية لمبنى الإدارة", "بلدية", "low"),
+    ("توريد سيارات للجامعة", "جامعة تبوك", "low"),
+    ("تجهيز معمل الحاسب الآلي", "جامعة طيبة", "low"),
+])
+def test_relevance_follows_ttecks_products(title, buyer, want):
+    score, _, _ = discovery.relevance({"title": title, "buyer": buyer})
+    assert discovery.tier(score) == want, (title, score)
 
 
 def test_discover_uses_window_and_keeps_status(isolated_outputs, monkeypatch, tmp_path):
@@ -86,8 +103,8 @@ def test_chain_order_and_only_configured(monkeypatch):
 
 
 def test_stage_falls_back_to_next_provider(monkeypatch, isolated_outputs):
-    from adam_tender import crew
-    from adam_tender.events import RunLog
+    from ttecks_tender import crew
+    from ttecks_tender.events import RunLog
     _clear_keys(monkeypatch)
     monkeypatch.setenv("GROQ_API_KEY", "a")
     monkeypatch.setenv("OPENROUTER_API_KEY", "b")
@@ -108,8 +125,8 @@ def test_stage_falls_back_to_next_provider(monkeypatch, isolated_outputs):
 
 
 def test_non_limit_errors_are_not_retried(monkeypatch, isolated_outputs):
-    from adam_tender import crew
-    from adam_tender.events import RunLog
+    from ttecks_tender import crew
+    from ttecks_tender.events import RunLog
     _clear_keys(monkeypatch)
     monkeypatch.setenv("GROQ_API_KEY", "a")
     monkeypatch.setenv("OPENROUTER_API_KEY", "b")
@@ -124,7 +141,7 @@ def test_non_limit_errors_are_not_retried(monkeypatch, isolated_outputs):
 
 def test_run_finishes_with_rules_when_every_model_is_out(monkeypatch, isolated_outputs):
     """Free quotas can run out mid-run: the crew still produces a package, marked as done by rules."""
-    from adam_tender import crew
+    from ttecks_tender import crew
     _clear_keys(monkeypatch)
     monkeypatch.setenv("GROQ_API_KEY", "a")
 
@@ -139,6 +156,6 @@ def test_run_finishes_with_rules_when_every_model_is_out(monkeypatch, isolated_o
 
 
 def test_quote_without_products_is_incomplete():
-    from adam_tender.tools.pricing import calculate_quote
+    from ttecks_tender.tools.pricing import calculate_quote
     q = calculate_quote([], training_days=10, trips=2)["quote"]
     assert q.complete is False and q.total_sar_inc_vat is None

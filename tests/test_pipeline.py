@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from adam_tender import approval, logic
+from ttecks_tender import approval, logic
 from tests.dry_run_pipeline import run_dry
-from adam_tender.package import PACKAGE_FILES
+from ttecks_tender.package import PACKAGE_FILES
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -34,7 +34,7 @@ def test_financial_numbers_match_quote(isolated_outputs):
     folder = isolated_outputs / "pending" / res["package_id"]
     memo = json.loads((folder / "data" / "memo.json").read_text(encoding="utf-8"))
     assert memo["consistency_errors"] == []
-    from adam_tender.schemas import PriceQuote
+    from ttecks_tender.schemas import PriceQuote
     quote = PriceQuote(**json.loads((folder / "data" / "quote.json").read_text(encoding="utf-8")))
     assert logic.check_financial_numbers("Total 999,999.99 SAR", quote)  # an invented number is caught
 
@@ -79,12 +79,12 @@ FORBIDDEN = [r"\bsmtplib\b", r"requests\.post", r"httpx\.post", r"urllib\.reques
 def test_no_submit_guard():
     """The code must contain no way to email, post forms or upload (BUILD_SPEC rule 1)."""
     offenders = []
-    for py in (ROOT / "adam_tender").rglob("*.py"):
+    for py in (ROOT / "ttecks_tender").rglob("*.py"):
         text = py.read_text(encoding="utf-8")
         for pat in FORBIDDEN:
             if re.search(pat, text):
                 offenders.append(f"{py.relative_to(ROOT)}: {pat}")
-    js = ROOT / "adam_tender" / "web" / "static"
+    js = ROOT / "ttecks_tender" / "web" / "static"
     for f in js.rglob("*.js") if js.exists() else []:
         text = f.read_text(encoding="utf-8")
         for m in re.finditer(r"fetch\(\s*['\"`]([^'\"`]+)", text):

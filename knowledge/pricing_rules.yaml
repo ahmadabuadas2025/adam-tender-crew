@@ -21,8 +21,8 @@ finance:
   bank_guarantee_fee_percent_per_year: 1.5
   payment_delay_cost_percent: 2      # government payment lag
 commercial:
-  adam_target_margin_percent: 20     # on selling price ex VAT
-  adam_min_margin_percent: 12        # below this -> flag
+  target_margin_percent: 20     # on selling price ex VAT
+  min_margin_percent: 12        # below this -> flag
   partner_commission_percent: 0      # set 5-10 for SAUDI_PARTNER route
   contingency_percent: 3
 tax:
