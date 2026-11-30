@@ -64,7 +64,7 @@ def min_days_to_prepare() -> int:
 PROVIDERS: dict[str, dict] = {
     "groq": {"key_env": "GROQ_API_KEY", "model_env": "GROQ_MODEL", "default_model": "openai/gpt-oss-120b",
              "prefix": "openai/", "base_url": "https://api.groq.com/openai/v1",
-             "signup": "https://console.groq.com/keys"},
+             "signup": "https://console.groq.com/keys", "max_tokens": 4000},
     "gemini": {"key_env": "GEMINI_API_KEY", "model_env": "GEMINI_MODEL", "default_model": "gemini-flash-lite-latest",
                "prefix": "openai/", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
                "signup": "https://aistudio.google.com/apikey"},
@@ -108,7 +108,7 @@ def llm_candidates(kind: str = "main") -> list[dict]:
         if name == "ollama" and not _clean(os.getenv("OLLAMA_MODEL")):
             continue  # local models only when the user names one
         model = model.split("/", 1)[1] if name == "anthropic" and model.startswith("anthropic/") else model
-        cfg = {"provider": name, "model": p["prefix"] + model, "api_key": key}
+        cfg = {"provider": name, "model": p["prefix"] + model, "api_key": key, "max_tokens": p.get("max_tokens", 8000)}
         if p["base_url"]:
             cfg["base_url"] = p["base_url"]
         out.append(cfg)

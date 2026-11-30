@@ -120,3 +120,25 @@ def test_non_limit_errors_are_not_retried(monkeypatch, isolated_outputs):
     monkeypatch.setattr(crew.CrewRunner, "kickoff_stage", boom)
     with pytest.raises(ValueError):
         crew._ProviderChain(RunLog("test")).stage(crew.STAGE_A, {})
+
+
+def test_run_finishes_with_rules_when_every_model_is_out(monkeypatch, isolated_outputs):
+    """Free quotas can run out mid-run: the crew still produces a package, marked as done by rules."""
+    from adam_tender import crew
+    _clear_keys(monkeypatch)
+    monkeypatch.setenv("GROQ_API_KEY", "a")
+
+    def limited(self, names, inputs, earlier=None):
+        raise RuntimeError("Error code: 429 - rate limit exceeded")
+
+    monkeypatch.setattr(crew.CrewRunner, "kickoff_stage", limited)
+    res = crew.run_live(file="SAMPLE_tvtc_ev_lab.md")
+    assert res["status"] == "pending"
+    memo = (isolated_outputs / "pending" / res["package_id"] / "data" / "memo.json").read_text(encoding="utf-8")
+    assert "built-in rules" in memo
+
+
+def test_quote_without_products_is_incomplete():
+    from adam_tender.tools.pricing import calculate_quote
+    q = calculate_quote([], training_days=10, trips=2)["quote"]
+    assert q.complete is False and q.total_sar_inc_vat is None

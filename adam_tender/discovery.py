@@ -357,7 +357,7 @@ def to_inbox(oid: str, fetcher=fetch) -> Path:
     except Exception:  # noqa: BLE001 - the card data alone is still useful
         pass
     from .logic import slug
-    name = f"{slug(item.get('buyer') or 'tender', 24)}-{item['ref']}.md"
+    name = f"tender-{item['ref']}.md"
     fee = f"{item['document_fee_sar']:.0f} SAR" if item.get("document_fee_sar") else "Not stated"
     lines = [f"# {item.get('title') or 'Tender'}", "",
              f"**Buyer:** {item.get('buyer') or 'Not stated in the listing'}",

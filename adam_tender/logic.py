@@ -38,7 +38,8 @@ def slug(text: str, n: int = 32) -> str:
 def package_id(tender: Tender, on: date | None = None) -> str:
     on = on or settings.today()
     ref = tender.tender_ref or hashlib.sha1(tender.title_en.encode()).hexdigest()[:8]
-    return f"{on:%Y%m%d}-{slug(tender.buyer_name, 24)}-{slug(ref, 40)}"
+    buyer = slug(tender.buyer_name, 24) if re.search(r"[A-Za-z]", tender.buyer_name or "") else "tender"
+    return f"{on:%Y%m%d}-{buyer}-{slug(ref, 40)}"
 
 
 # ---------------------------------------------------------------- 1. scout (rule-based parse)

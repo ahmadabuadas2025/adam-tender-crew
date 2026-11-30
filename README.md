@@ -47,7 +47,7 @@ Check them any time with `python -m adam_tender check-llm` or **Check models** o
 
 | Provider | Cost | Notes (limits change often; check the provider's page) |
 |---|---|---|
-| Groq | free, no card | Llama 3.3 70B; about 30 requests/min and a daily token cap |
+| Groq | free, no card | `openai/gpt-oss-120b`; 8,000 tokens per minute and a daily token cap (a few full runs a day) |
 | Gemini | free tier | Flash-Lite has the most generous free daily quota |
 | OpenRouter | 50 free requests/day | a one-time $10 credit raises free models to 1,000/day |
 | Cerebras | trial credits | fast; paid after the trial |
@@ -56,6 +56,11 @@ Check them any time with `python -m adam_tender check-llm` or **Check models** o
 
 A full crew run takes roughly 40-80 model requests. Recommended free setup: **Groq + Gemini +
 OpenRouter** keys together.
+
+Each agent runs as its own step, and only a compact summary of earlier results is passed on, so
+requests stay small. If every model is out of quota for a step, that step is finished by the
+built-in rules (the same deterministic logic the tests use) and the memo says which steps were done
+that way. A run therefore always ends with a package, never half-way.
 
 ## The seven agents
 

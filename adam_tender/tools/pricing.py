@@ -100,6 +100,8 @@ def calculate_quote(
                           "direct_unit_sar": _r(direct), "finance_unit_sar": _r(finance),
                           "base_unit_sar": _r(base), "unit_price_ex_vat": unit_price, "line_total": line_total})
 
+    if not out_lines:
+        missing.append("No matched T-TECKS product to price")
     services = _r(training_days * float(svc["training_per_day_sar"]) + trips * float(svc["travel_per_trip_sar"]))
     complete = not missing
     assumptions = [
@@ -133,8 +135,14 @@ def calculate_quote(
     return {"quote": q, "breakdown": breakdown, "flags": flags}
 
 
+class PricingLineIn(BaseModel):
+    product_id: str = Field(..., description="T-TECKS product id from the fit report")
+    qty: int = Field(..., description="Quantity requested")
+    description: str = Field("", description="Short description of the line")
+
+
 class PricingInput(BaseModel):
-    lines: list[dict] = Field(..., description="List of {product_id, qty, description} for each matched line")
+    lines: list[PricingLineIn] = Field(..., description="One entry per matched line")
     training_days: int = Field(0, description="Training days required by the tender")
     trips: int = Field(0, description="Number of T-TECKS engineer trips from Amman")
     route: Literal["ADAM_DIRECT", "SAUDI_PARTNER", "ADAM_KSA_ENTITY", "NOT_ELIGIBLE"] = "SAUDI_PARTNER"
@@ -151,6 +159,7 @@ class PricingCalculatorTool(BaseTool):
     price_list_path: Path | None = None
 
     def _run(self, **kwargs: Any) -> str:
+        kwargs["lines"] = [l.model_dump() if isinstance(l, BaseModel) else dict(l) for l in kwargs.get("lines") or []]
         result = logged_call(self.name, calculate_quote, price_list_path=self.price_list_path, **kwargs)
         from .. import events
         run = events.current()

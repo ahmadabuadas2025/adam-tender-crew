@@ -15,7 +15,8 @@ scout_task:
     {source_hint}
     Fill every field of the Tender schema from the source only. Keep requested_items exactly as written in the
     tender, one entry per line item, including the quantity (e.g. "4 × high-voltage battery trainer").
-    Put the original wording (up to ~3,000 characters) in raw_text_excerpt. Dates are YYYY-MM-DD; if the tender
+    Leave raw_text_excerpt as an empty string: the system fills it from the original file. Keep the answer short:
+    JSON only, no commentary. Dates are YYYY-MM-DD; if the tender
     gives a relative deadline ("in 21 days"), compute it from today. Unknown fields are null.
   expected_output: A single Tender record (JSON) with source and source_url recorded.
 

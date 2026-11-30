@@ -30,6 +30,7 @@ from .tools import (BuyerVerificationTool, CatalogSearchTool, CompanyProfileTool
                     PricingCalculatorTool, ProposalTemplateTool, TenderFileReaderTool, TenderSourcesTool)
 from .tools.buyer_check import verify_buyer
 from .tools.company_profile import get_profile
+from .tools.pricing import calculate_quote
 from .tools.tender_reader import read_tender_file
 
 CONFIG = Path(__file__).parent / "config"
@@ -40,7 +41,10 @@ TASK_AGENT = {"scout_task": "scout", "verify_task": "verifier", "match_task": "m
               "compliance_task": "compliance", "pricing_task": "pricing", "proposal_task": "writer",
               "review_task": "manager"}
 STAGE_A = ["scout_task", "verify_task"]
-STAGE_B = ["match_task", "compliance_task", "pricing_task", "proposal_task", "review_task"]
+STAGE_B1 = ["match_task", "compliance_task", "pricing_task"]
+STAGE_C = ["proposal_task"]
+STAGE_D = ["review_task"]
+STAGE_B = STAGE_B1 + STAGE_C + STAGE_D  # all later tasks, for building/inspection
 AGENT_NAMES = dict(AGENTS)
 TRUST_ORDER = ["verified", "likely", "unverified", "suspicious"]
 REC_ORDER = ["proceed", "proceed_with_caution", "stop"]
@@ -66,7 +70,8 @@ def build_llm(cfg: dict | None = None, kind: str = "main") -> LLM:
     cfg = cfg or settings.llm_settings(kind)
     if not cfg:
         raise NoLLMConfigured(NO_LLM_MSG)
-    kwargs: dict[str, Any] = {"model": cfg["model"], "api_key": cfg["api_key"], "temperature": 0.1}
+    kwargs: dict[str, Any] = {"model": cfg["model"], "api_key": cfg["api_key"], "temperature": 0.1,
+                              "max_tokens": int(os.getenv("LLM_MAX_TOKENS") or cfg.get("max_tokens", 8000))}
     if cfg.get("base_url"):
         kwargs["base_url"] = cfg["base_url"]
     return LLM(**kwargs)
@@ -77,7 +82,9 @@ def is_provider_exhausted(e: BaseException) -> bool:
     t = str(e).lower()
     return any(s in t for s in ("429", "rate limit", "quota", "resource_exhausted", "503", "502", "500 ",
                                 "overloaded", "unavailable", "timed out", "timeout", "connection",
-                                "404", "not found", "401", "403", "invalid api key", "authentication"))
+                                "404", "not found", "401", "403", "invalid api key", "authentication",
+                                "413", "request too large", "rate_limit_exceeded", "tokens per minute",
+                                "context length", "context_length", "maximum context"))
 
 
 def max_rpm() -> int:
@@ -227,7 +234,41 @@ class CrewRunner:
         crew.kickoff(inputs=inputs)
 
     def output(self, name: str):
-        return self.tasks[name].output.pydantic
+        """The task's structured output. If CrewAI could not parse the model's answer (small models
+        often wrap JSON in extra text), extract and validate the JSON ourselves."""
+        out = self.tasks[name].output
+        if getattr(out, "pydantic", None) is not None:
+            return out.pydantic
+        schema = SCHEMAS[self.task_cfg[name]["output"]]
+        parsed = parse_json_output(getattr(out, "raw", "") or "", schema)
+        if parsed is not None:
+            self.run.emit("agent_thought", f"Read {schema.__name__} from the model's raw answer",
+                          agent=TASK_AGENT[name])
+            return parsed
+        if name == "scout_task" and self.run.source_text:
+            self.run.emit("agent_thought", "Model answer was not valid JSON; parsed the tender file by rules instead",
+                          agent="scout")
+            return logic.parse_tender_text(self.run.source_text, "inbox file")
+        raise ValueError(f"{AGENT_NAMES[TASK_AGENT[name]]} returned no valid {schema.__name__}. "
+                         f"Try again or use a stronger model.")
+
+
+def parse_json_output(raw: str, schema):
+    """Find the first JSON object in `raw` that validates against `schema`, else None."""
+    import re as _re
+    text = _re.sub(r"```(?:json)?", "", raw)
+    dec = json.JSONDecoder()
+    for start in [m.start() for m in _re.finditer(r"\{", text)][:20]:
+        try:
+            obj, _ = dec.raw_decode(text[start:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict):
+            try:
+                return schema.model_validate(obj)
+            except Exception:  # noqa: BLE001 - try the next candidate object
+                continue
+    return None
 
 
 def _stricter(llm: BuyerVerification, det: dict) -> BuyerVerification:
@@ -321,9 +362,34 @@ class _ProviderChain:
                 self.run.write_text(f"provider_error_{self.cfg['provider']}.txt", str(e))
                 old = self.cfg
                 self.i += 1
-                self.run.emit("provider_switch", f"{old['provider']} is unavailable ({friendly_error(e)[:90]}). "
+                reason = "hit its rate limit" if any(k in str(e).lower() for k in ("429", "413", "rate", "quota", "tokens per")) \
+                    else "is unavailable"
+                self.run.emit("provider_switch", f"{old['provider']} {reason}. "
                               f"Retrying this stage with {self.cfg['provider']}.", agent=self.run.active_agent,
                               from_provider=old["provider"], to_provider=self.cfg["provider"], model=self.cfg["model"])
+
+
+def compact(name: str, obj) -> str:
+    """Short JSON of an earlier result, so later prompts stay under free-tier request limits."""
+    d = json.loads(obj.model_dump_json())
+    if name == "scout_task":
+        d["raw_text_excerpt"] = (d.get("raw_text_excerpt") or "")[:800]
+    elif name == "verify_task":
+        d = {k: d[k] for k in ("trust_level", "recommendation", "red_flags", "matched_known_buyer", "deadline_ok")}
+    elif name == "match_task":
+        d["lines"] = [{k: l[k] for k in ("requested_item", "quantity", "ttecks_product_id", "ttecks_product_name",
+                                         "match_level", "match_score", "gaps", "required_customization")}
+                      for l in d["lines"]]
+    elif name == "compliance_task":
+        d["requirements"] = [f"{r['rule_id']}: {r['description']} ({r['status']}, {r['owner']}"
+                             f"{', blocking' if r['blocking'] else ''})" for r in d["requirements"] if r["applies"]]
+        d["documents_to_prepare"] = d["documents_to_prepare"][:12]
+    elif name == "proposal_task":
+        d = {"placeholders": len(d["placeholders"]), "attachments_needed": d["attachments_needed"],
+             "financial_proposal_md": d["financial_proposal_md"],
+             "technical_proposal_start": d["technical_proposal_md"][:1200],
+             "compliance_matrix_md": d["compliance_matrix_md"][:1500]}
+    return json.dumps(d, ensure_ascii=False)
 
 
 def _run_live(run: RunLog, file: str | None, tender_in: Tender | None) -> dict:
@@ -337,14 +403,53 @@ def _run_live(run: RunLog, file: str | None, tender_in: Tender | None) -> dict:
     company = json.dumps(get_profile("adam")["adam"], ensure_ascii=False)
     inputs = {"tender_json": tender_json, "today": settings.today().isoformat(), "company": company,
               "min_days": settings.min_days_to_prepare(), "source_hint": hint}
+    by_rules: list[str] = []
 
-    cr = chain.stage(STAGE_A, inputs)
-    tender: Tender = cr.output("scout_task")
+    def stage(names: list[str], earlier: dict | None = None) -> CrewRunner | None:
+        """Run a stage on the model chain. If every model is out of quota, return None (rules take over)."""
+        try:
+            return chain.stage(names, inputs, earlier)
+        except Exception as e:  # noqa: BLE001
+            if not is_provider_exhausted(e):
+                raise
+            run.write_text(f"stage_error_{names[0]}.txt", str(e))
+            run.emit("provider_switch", f"No language model is available for this step ({friendly_error(e)[:100]}) "
+                     f"Finishing it with the built-in rules.", agent=TASK_AGENT[names[0]], to_provider="rules",
+                     model="built-in rules")
+            return None
+
+    def take(cr: CrewRunner | None, name: str, rules):
+        key = TASK_AGENT[name]
+        if cr is not None:
+            try:
+                return cr.output(name)
+            except ValueError as e:
+                run.emit("agent_thought", f"{e} Using the built-in rules for this step.", agent=key)
+        by_rules.append(AGENT_NAMES[key])
+        run.active_agent = key
+        run.emit("agent_started", f"{AGENT_NAMES[key]} started (built-in rules)", agent=key, task="rules")
+        out = rules()
+        stamp, summary, tone = describe(key, out)
+        run.write_json(f"{[k for k, _ in AGENTS].index(key) + 1:02d}_{key}.json", out)
+        run.emit("agent_finished", summary + " (built-in rules)", agent=key, stamp=stamp, tone=tone, output=out)
+        return out
+
+    cr = stage(STAGE_A)
+    tender: Tender = take(cr, "scout_task", lambda: logic.parse_tender_text(run.source_text, label))
+    if not tender.raw_text_excerpt.strip():
+        tender.raw_text_excerpt = (run.source_text or "")[:3000]
+    if not tender.title_en.strip():
+        tender.title_en = tender.title_ar or label
+    if not tender.requested_items:
+        # Public listings carry no item list; match on the title until the Etimad documents are read.
+        tender.requested_items = [tender.title_ar or tender.title_en]
+        tender.notes = ((tender.notes + "; ") if tender.notes else "") + (
+            "Item list not in the listing: matched on the title only. Buy the documents on Etimad for the real items.")
     det = verify_buyer(buyer_name=tender.buyer_name, contact_email=tender.contact_email, url=tender.source_url,
                        tender_ref=tender.tender_ref,
                        deadline=tender.submission_deadline.isoformat() if tender.submission_deadline else None,
                        text=run.source_text, source=tender.source)
-    ver = _stricter(cr.output("verify_task"), det)
+    ver = _stricter(take(cr, "verify_task", lambda: BuyerVerification(**det)), det)
     pkg_id = logic.package_id(tender)
     if ver.recommendation == "stop":
         folder = write_rejected(pkg_id, tender, ver, run.run_id)
@@ -356,14 +461,33 @@ def _run_live(run: RunLog, file: str | None, tender_in: Tender | None) -> dict:
         return {"status": "stopped", "package_id": pkg_id, "path": str(folder), "message": msg, "run_id": run.run_id}
 
     run.emit("handoff", f"{AGENT_NAMES['verifier']} → {AGENT_NAMES['matcher']}", agent="verifier", to="matcher")
-    earlier = {"scout_task": tender.model_dump_json(indent=1), "verify_task": ver.model_dump_json(indent=1)}
-    cr = chain.stage(STAGE_B, inputs, earlier)
+    earlier = {"scout_task": compact("scout_task", tender), "verify_task": compact("verify_task", ver)}
+    # One agent per stage: if a model runs out mid-way, finished agents' work is kept.
+    cr = stage(["match_task"], earlier)
+    fit: FitReport = take(cr, "match_task", lambda: logic.fit_report(tender))
+    earlier["match_task"] = compact("match_task", fit)
+    run.emit("handoff", f"{AGENT_NAMES['matcher']} → {AGENT_NAMES['compliance']}", agent="matcher", to="compliance")
+    cr = stage(["compliance_task"], earlier)
+    comp: ComplianceReport = take(cr, "compliance_task", lambda: logic.compliance_report(tender, fit))
+    earlier["compliance_task"] = compact("compliance_task", comp)
+    run.emit("handoff", f"{AGENT_NAMES['compliance']} → {AGENT_NAMES['pricing']}", agent="compliance", to="pricing")
+    cr = stage(["pricing_task"], earlier)
+    tool_quote = run.last_quote["quote"] if (cr is not None and run.last_quote) else None
+    quote: PriceQuote = tool_quote or take(
+        cr, "pricing_task", lambda: calculate_quote(**logic.pricing_inputs(tender, fit, comp))["quote"])
 
-    fit: FitReport = cr.output("match_task")
-    comp: ComplianceReport = cr.output("compliance_task")
-    quote = cr._quote() or cr.output("pricing_task")
-    prop: ProposalDraft = cr.output("proposal_task")
-    memo: GoNoGoMemo = cr.output("review_task")
+    earlier |= {"match_task": compact("match_task", fit), "compliance_task": compact("compliance_task", comp),
+                "pricing_task": quote.model_dump_json()}
+    run.emit("handoff", f"{AGENT_NAMES['pricing']} → {AGENT_NAMES['writer']}", agent="pricing", to="writer")
+    cr = stage(STAGE_C, earlier)
+    prop: ProposalDraft = take(cr, "proposal_task", lambda: logic.proposal_draft(tender, fit, comp, quote))
+
+    earlier["proposal_task"] = compact("proposal_task", prop)
+    run.emit("handoff", f"{AGENT_NAMES['writer']} → {AGENT_NAMES['manager']}", agent="writer", to="manager")
+    cr = stage(STAGE_D, earlier)
+    memo: GoNoGoMemo = take(cr, "review_task", lambda: logic.review_memo(tender, ver, fit, comp, quote, prop))
+    if by_rules:
+        memo.reasons.append("Done by built-in rules because no language model was available: " + ", ".join(by_rules))
 
     # Enforce: tool numbers only.
     fin_errors = logic.check_financial_numbers(prop.financial_proposal_md, quote)
