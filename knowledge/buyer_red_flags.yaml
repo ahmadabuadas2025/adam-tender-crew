@@ -1,0 +1,14 @@
+# Checks used by BuyerVerificationTool. severity critical -> stop.
+free_email_domains: [gmail.com, hotmail.com, outlook.com, yahoo.com, live.com, icloud.com, aol.com, proton.me, protonmail.com, mail.com, yandex.com]
+flags:
+  - {id: RF-01, title: "Contact uses a free email instead of the official domain", severity: high}
+  - {id: RF-02, title: "Asks for a registration, vendor or tender fee paid outside Etimad/SADAD or to a personal account", severity: critical, patterns: ["registration fee", "vendor fee", "tender fee", "processing fee", "western union", "personal account", "رسوم تسجيل"]}
+  - {id: RF-03, title: "Tender reference cannot be found on Etimad or the buyer site", severity: high}
+  - {id: RF-04, title: "Domain looks like a real one but differs", severity: critical}
+  - {id: RF-05, title: "Deadline already passed or fewer than min_days_to_prepare days left", severity: medium}
+  - {id: RF-06, title: "Extreme urgency or pressure to sign before seeing documents", severity: high, patterns: ["within 24 hours", "within 48 hours", "sign now", "sign immediately", "before receiving the documents"]}
+  - {id: RF-07, title: "Asks for bank details, passport copies or signed blank forms before award", severity: critical, patterns: ["passport copy", "passport copies", "bank details", "bank account details", "signed blank", "blank form"]}
+  - {id: RF-08, title: "Buyer not in ksa_buyers.yaml and no independent web presence", severity: high}
+  - {id: RF-09, title: "Specs copied word-for-word from one competitor datasheet (brand lock-in)", severity: medium, patterns: ["festo", "lab-volt", "labvolt", "amatrol", "lucas-nulle", "lucas-nülle", "gunt", "de lorenzo", "edibon"]}
+  - {id: RF-10, title: "Intermediary asks for a commission to guarantee the award", severity: critical, patterns: ["guarantee the award", "guaranteed award", "commission to secure", "success fee to"]}
+trust_logic: "any critical -> suspicious/stop; 2+ high -> unverified/proceed_with_caution; known buyer + official source + clean -> verified"

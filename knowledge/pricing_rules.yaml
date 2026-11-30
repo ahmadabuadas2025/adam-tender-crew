@@ -1,0 +1,33 @@
+# Pricing formula inputs. The PricingCalculatorTool is the ONLY source of numbers.
+# Items marked [VERIFY] must be confirmed before real bids.
+fx:
+  usd_to_sar: 3.75            # SAR is pegged to USD
+logistics:                     # Jordan -> KSA by road (Al-Haditha / Al-Omari crossing) [VERIFY]
+  freight_percent_of_cost: 6   # or use freight_per_cbm_sar when volume is known
+  freight_per_cbm_sar: null
+  insurance_percent: 0.5
+  customs_duty_percent: 0      # GAFTA Jordanian origin [VERIFY]; set 5 if origin not accepted
+  clearance_fixed_sar: 1500    # per shipment
+certification:
+  saber_per_product_type_sar: 2500   # [VERIFY] PC + shipment certificate estimate
+services:
+  installation_percent: 4
+  training_per_day_sar: 3000
+  travel_per_trip_sar: 8000          # T-TECKS engineers from Amman
+  warranty_reserve_percent: 2
+finance:
+  bid_bond_percent_default: 1        # initial guarantee [VERIFY per tender]
+  performance_bond_percent: 5        # final guarantee [VERIFY]
+  bank_guarantee_fee_percent_per_year: 1.5
+  payment_delay_cost_percent: 2      # government payment lag
+commercial:
+  adam_target_margin_percent: 20     # on selling price ex VAT
+  adam_min_margin_percent: 12        # below this -> flag
+  partner_commission_percent: 0      # set 5-10 for SAUDI_PARTNER route
+  contingency_percent: 3
+tax:
+  ksa_vat_percent: 15
+scoring:
+  weights: {buyer_trust: 20, product_fit: 30, eligibility: 20, margin: 15, timeline: 15}
+  min_go_score: 50
+  min_days_to_prepare: 10

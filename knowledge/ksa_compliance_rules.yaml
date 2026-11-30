@@ -1,0 +1,204 @@
+# Saudi procurement checklist used by ComplianceChecklistTool.
+# applies_when is machine-readable. Keys (all optional, all must match):
+#   buyer_types: [government, university, tvtc, school, private, other]
+#   on_etimad: true | false
+#   routes: [ADAM_DIRECT, SAUDI_PARTNER, ADAM_KSA_ENTITY]
+#   foreign_bidder: true          (route is ADAM_DIRECT)
+#   saudi_bidder: true            (route is SAUDI_PARTNER or ADAM_KSA_ENTITY)
+#   categories: [HVAC, ...]       (any item category matches)
+#   product_ids: [...]            (any matched product)
+#   electrical: true              (always true for this catalog)
+#   always: true
+# Every rule below is a working summary, not legal advice. verify: true means a
+# Saudi lawyer, LCGPA, SASO or the buyer must confirm it before relying on it.
+rules:
+  - id: KSA-01
+    title: Saudi Commercial Registration (CR) required to bid on Etimad
+    description: Bidders on Etimad government tenders must hold a Saudi CR.
+    applies_when: {on_etimad: true}
+    evidence_needed: CR certificate of the bidder of record
+    owner: SAUDI_PARTNER
+    blocking: true
+    source: Government Tenders and Procurement Law; Etimad supplier registration
+    verify: true
+    notes: Route via SAUDI_PARTNER if ADAM has no CR.
+  - id: KSA-02
+    title: Regional HQ rule for foreign firms
+    description: From 1 Jan 2024 government entities are restricted from contracting foreign firms without a regional HQ in KSA, subject to exceptions (e.g. low value, sole source).
+    applies_when: {buyer_types: [government, tvtc, university], foreign_bidder: true}
+    evidence_needed: Regional HQ license or a documented exception
+    owner: ADAM
+    blocking: true
+    source: MISA Regional HQ program
+    verify: true
+    notes: Exceptions exist; confirm the current list.
+  - id: KSA-03
+    title: Etimad registration and tender document purchase
+    description: The bidder must be registered on Etimad and buy the tender documents (fee paid via SADAD from a Saudi account).
+    applies_when: {on_etimad: true}
+    evidence_needed: Etimad account; document purchase receipt
+    owner: SAUDI_PARTNER
+    blocking: true
+    source: Etimad
+    verify: false
+  - id: KSA-04
+    title: Zakat/tax (ZATCA) certificate and VAT registration
+    description: Saudi bidders must provide a valid ZATCA certificate and VAT number.
+    applies_when: {saudi_bidder: true}
+    evidence_needed: ZATCA certificate, VAT certificate
+    owner: SAUDI_PARTNER
+    blocking: true
+    source: ZATCA
+    verify: false
+  - id: KSA-05
+    title: GOSI and Saudization (Nitaqat) certificates
+    description: Saudi bidders must provide GOSI and Nitaqat certificates.
+    applies_when: {saudi_bidder: true}
+    evidence_needed: GOSI certificate, Nitaqat certificate
+    owner: SAUDI_PARTNER
+    blocking: true
+    source: GOSI; Ministry of Human Resources
+    verify: false
+  - id: KSA-06
+    title: Chamber of Commerce membership
+    description: Saudi bidders must be members of the local Chamber of Commerce.
+    applies_when: {saudi_bidder: true}
+    evidence_needed: Chamber membership certificate
+    owner: SAUDI_PARTNER
+    blocking: true
+    source: Federation of Saudi Chambers
+    verify: false
+  - id: KSA-07
+    title: Bid and performance guarantees
+    description: Initial bid guarantee (usually 1-2%) and final guarantee (usually 5%) from a bank acceptable in KSA.
+    applies_when: {always: true}
+    evidence_needed: Bank guarantee drafts in the buyer's format
+    owner: ADAM
+    blocking: true
+    source: Government Tenders and Procurement Law
+    verify: true
+    notes: Applies when the tender asks; cost is included in pricing.
+  - id: KSA-08
+    title: LCGPA local content preference
+    description: Price preference for national products, local content weighting and mandatory local lists. Jordanian goods are foreign.
+    applies_when: {buyer_types: [government, tvtc, university]}
+    evidence_needed: Check whether items are on a mandatory local list
+    owner: ADAM
+    blocking: false
+    source: LCGPA
+    verify: true
+    notes: Lowers competitiveness rather than blocking.
+  - id: KSA-09
+    title: SME preference
+    description: Government tenders may give a preference to Saudi SMEs.
+    applies_when: {buyer_types: [government, tvtc, university]}
+    evidence_needed: None for ADAM; partner SME status may help
+    owner: SAUDI_PARTNER
+    blocking: false
+    source: Monsha'at / LCGPA
+    verify: true
+  - id: KSA-10
+    title: SASO / SABER product and shipment certificates
+    description: Regulated electrical products need a SABER product certificate (PC) and shipment certificate (SC). IECEE CB test reports help.
+    applies_when: {electrical: true}
+    evidence_needed: SABER PC and SC per HS code; CB reports from T-TECKS
+    owner: TTECKS
+    blocking: true
+    source: SASO SABER platform
+    verify: true
+    notes: Blocking for customs clearance. Classify each HS code on SABER.
+  - id: KSA-11
+    title: Saudi electrical standards (230/400 V, 60 Hz, plugs, Arabic labels)
+    description: Equipment must run on 230/400 V 60 Hz, use Saudi plug types (G and B per SASO 2203) and carry Arabic safety labels.
+    applies_when: {electrical: true}
+    evidence_needed: T-TECKS confirmation of 60 Hz version, plug type and Arabic labels per product
+    owner: TTECKS
+    blocking: true
+    source: SASO 2203; SEC grid standard
+    verify: true
+  - id: KSA-12
+    title: Certificate of origin (Jordan) and GAFTA form
+    description: Duty-free entry under GAFTA needs a Jordanian certificate of origin.
+    applies_when: {always: true}
+    evidence_needed: Certificate of origin from Jordan Chamber of Industry
+    owner: TTECKS
+    blocking: false
+    source: GAFTA; Jordan Chamber of Industry
+    verify: true
+  - id: KSA-13
+    title: Arabic language requirements
+    description: The offer or key documents must be in Arabic when the tender requires it.
+    applies_when: {buyer_types: [government, tvtc, university, school]}
+    evidence_needed: Arabic versions of required documents
+    owner: ADAM
+    blocking: false
+    source: Tender conditions
+    verify: false
+    notes: Per tender.
+  - id: KSA-14
+    title: Manufacturer authorization letter
+    description: A T-TECKS authorization letter naming the bidder of record.
+    applies_when: {routes: [SAUDI_PARTNER, ADAM_DIRECT, ADAM_KSA_ENTITY]}
+    evidence_needed: Signed authorization letter on T-TECKS letterhead
+    owner: TTECKS
+    blocking: true
+    source: Common tender requirement
+    verify: false
+  - id: KSA-15
+    title: Saudi Building Code (SBC) for installation work
+    description: Installation that needs site wiring must follow SBC (e.g. SBC 401).
+    applies_when: {categories: [Electrical Installations, Electric Machines, HVAC]}
+    evidence_needed: Installer qualification; SBC-compliant method statement
+    owner: SAUDI_PARTNER
+    blocking: false
+    source: Saudi Building Code
+    verify: true
+    notes: Per tender.
+  - id: KSA-16
+    title: Warranty, spare parts and local after-sales service
+    description: Tenders usually ask for 1-3 years warranty with local service presence.
+    applies_when: {always: true}
+    evidence_needed: Warranty statement; named Saudi service partner
+    owner: ADAM
+    blocking: false
+    source: Tender conditions
+    verify: false
+    notes: Needs a Saudi service partner.
+  - id: KSA-17
+    title: Sanctions and anti-bribery
+    description: No gifts or payments to officials; agents must be registered. US FCPA also applies to ADAM.
+    applies_when: {always: true}
+    evidence_needed: Signed anti-bribery declaration; registered agent agreement
+    owner: ADAM
+    blocking: true
+    source: Saudi Anti-Bribery Law; US FCPA
+    verify: false
+  - id: KSA-18
+    title: Refrigerants handling (HVAC trainers)
+    description: Approved refrigerants and handling for HVAC items.
+    applies_when: {categories: [HVAC]}
+    evidence_needed: Refrigerant type and SDS from T-TECKS
+    owner: TTECKS
+    blocking: false
+    source: SASO / NCEC
+    verify: true
+  - id: KSA-19
+    title: Pyrotechnic airbag parts
+    description: Pyrotechnic airbag parts need dangerous-goods shipping.
+    applies_when: {product_ids: [TT-AMV-10]}
+    evidence_needed: DG classification and packaging from T-TECKS / forwarder
+    owner: TTECKS
+    blocking: false
+    source: ADR / IATA DGR
+    verify: true
+    notes: Per item (SRS Airbag Trainer).
+  - id: KSA-20
+    title: Direct foreign supply to non-Etimad buyers
+    description: Private schools and universities with their own procurement may accept foreign suppliers directly.
+    applies_when: {on_etimad: false}
+    evidence_needed: Buyer's written confirmation that foreign bidders are accepted
+    owner: BUYER
+    blocking: false
+    source: Buyer procurement rules
+    verify: true
+    notes: Route ADAM_DIRECT possible.

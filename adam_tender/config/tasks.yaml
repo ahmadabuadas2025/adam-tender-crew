@@ -1,0 +1,98 @@
+# The 7 tasks (BUILD_SPEC section 6). One crew run per tender.
+# Inputs: {tender_json} {today} {company} {min_days} {source_hint}
+# context lists which earlier tasks feed each task.
+
+scout_task:
+  agent: scout
+  output: Tender
+  context: []
+  description: >
+    Today is {today}. Capture one tender as a structured record.
+
+    Starting material (from the inbox file or the scout's search results):
+    {tender_json}
+
+    {source_hint}
+    Fill every field of the Tender schema from the source only. Keep requested_items exactly as written in the
+    tender, one entry per line item, including the quantity (e.g. "4 × high-voltage battery trainer").
+    Put the original wording (up to ~3,000 characters) in raw_text_excerpt. Dates are YYYY-MM-DD; if the tender
+    gives a relative deadline ("in 21 days"), compute it from today. Unknown fields are null.
+  expected_output: A single Tender record (JSON) with source and source_url recorded.
+
+verify_task:
+  agent: verifier
+  output: BuyerVerification
+  context: [scout_task]
+  description: >
+    Today is {today}. Verify the buyer and the tender from the scout's record. First call buyer_verification
+    with buyer_name, contact_email, url (source_url), tender_ref, deadline (submission_deadline), source and
+    text (raw_text_excerpt). Its red flags and trust level are the floor: you may add red flags with evidence
+    but never remove one or raise the trust level. Any critical red flag means trust_level "suspicious" and
+    recommendation "stop". The deadline must be at least {min_days} days away.
+    Note about the input: {source_hint}
+  expected_output: A BuyerVerification record (JSON) with evidence for the verdict.
+
+match_task:
+  agent: matcher
+  output: FitReport
+  context: [scout_task]
+  description: >
+    For every requested item in the scout's record, call catalog_search with the item wording (without the
+    quantity) and choose the best T-TECKS product. Rules: score below 45 means match_level "none" and no product
+    id. "full" only when the score is 70+ and there are no gaps. A product whose ksa_power_ok is not "yes" has
+    the gap "confirm 60 Hz version". Flag brand_name_spec_risk when the tender names Festo, Lab-Volt, Amatrol,
+    Lucas-Nulle, Gunt or similar. Use only product ids returned by the tool. coverage_percent is the share of
+    lines with full or partial match. List questions_for_ttecks.
+  expected_output: A FitReport (JSON) with one LineMatch per requested item.
+
+compliance_task:
+  agent: compliance
+  output: ComplianceReport
+  context: [scout_task, match_task]
+  description: >
+    Decide the bidder route. Company facts: {company}. Read the company profile with company_profile. ADAM has
+    no Saudi CR unless the profile says so. For Etimad or government/TVTC tenders without an ADAM Saudi entity,
+    the route is SAUDI_PARTNER; for non-Etimad buyers that accept foreign suppliers it may be ADAM_DIRECT.
+    Call compliance_checklist with the buyer type, whether the tender is on Etimad, the route, and the matched
+    product ids and categories. Turn every applicable rule into a Requirement (status unknown unless the
+    profile proves met/not_met; the T-TECKS authorization letter is not_met when authorization_letter_on_file
+    is false). Add each tender condition as TENDER-<n>. Keep [VERIFY] notes.
+  expected_output: A ComplianceReport (JSON).
+
+pricing_task:
+  agent: pricing
+  output: PriceQuote
+  context: [match_task, compliance_task]
+  description: >
+    Call pricing_calculator exactly once with lines = a list of objects with product_id, qty and description, one for every matched line
+    (product id not null), training_days from the tender, trips = 1 installation trip plus 1 training trip per
+    10 training days, route from the compliance report, bid_bond_percent from the tender and tender_ref.
+    Return the tool's "quote" object unchanged. Do not change, round or invent any number.
+  expected_output: The PriceQuote (JSON) exactly as returned by pricing_calculator.
+
+proposal_task:
+  agent: writer
+  output: ProposalDraft
+  context: [scout_task, match_task, compliance_task, pricing_task]
+  description: >
+    Draft the proposal using proposal_template for cover_letter, technical_proposal, financial_proposal and
+    compliance_matrix, and company_profile for facts. Any profile value containing [FILL] becomes
+    [PLACEHOLDER: what is needed]. Financial proposal: copy every number from the PriceQuote exactly, formatted
+    like 12,345.67; if a line is NEEDS_TTECKS_QUOTE write [PLACEHOLDER: T-TECKS quote needed] instead of a price.
+    Do not write any other money amount. Compliance matrix: one row per tender clause. Write arabic_summary_md
+    in Arabic when the tender is Arabic or mixed, or when it is a government tender. List every placeholder
+    you left in placeholders and every document to attach in attachments_needed.
+  expected_output: A ProposalDraft (JSON) with five markdown documents.
+
+review_task:
+  agent: manager
+  output: GoNoGoMemo
+  context: [scout_task, verify_task, match_task, compliance_task, pricing_task, proposal_task]
+  description: >
+    Review the whole package. Score with weights buyer_trust 20, product_fit 30, eligibility 20, margin 15,
+    timeline 15 (scorecard keys exactly these). Rules: suspicious buyer -> NO_GO; blocking compliance issue with
+    no route -> NO_GO; any NEEDS_TTECKS_QUOTE -> at best GO_WITH_CONDITIONS; score < 50 -> NO_GO. Check that every
+    price in the financial proposal equals the PriceQuote (list mismatches in consistency_errors), that every
+    requirement has an answer, and that nothing was invented. Give the deadline summary and the manual next
+    steps (the system never submits).
+  expected_output: A GoNoGoMemo (JSON).

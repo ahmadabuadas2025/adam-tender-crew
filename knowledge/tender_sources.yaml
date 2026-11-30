@@ -1,0 +1,14 @@
+# Where the Tender Scout looks. Read-only: search and page scraping only, no logins, no form posts.
+search_terms_en: ["training equipment", "lab equipment", "educational trainer", "PLC trainer", "electric vehicle training", "renewable energy lab", "electronics lab", "pneumatics", "hydraulics", "mechatronics", "technical college laboratory", "vocational workshop equipment"]
+search_terms_ar: ["معدات تدريب", "أجهزة تعليمية", "تجهيز معامل", "مختبرات", "معمل الكترونيات", "مدرب PLC", "تجهيز ورش", "الطاقة المتجددة", "السيارات الكهربائية", "الكلية التقنية"]
+sources:
+  - {id: etimad, name: Etimad, url: "https://tenders.etimad.sa", type: portal, access: public, notes: "Main government portal. Listing is public; documents need a registered Saudi supplier [VERIFY]"}
+  - {id: tvtc, name: Technical and Vocational Training Corporation, url: "https://www.tvtc.gov.sa", type: buyer_site, access: public, notes: "Biggest buyer of vocational trainers"}
+  - {id: coe, name: Colleges of Excellence, url: null, type: buyer_site, access: public, notes: "TVTC-linked colleges [FILL url]"}
+  - {id: moe, name: Ministry of Education, url: "https://moe.gov.sa", type: buyer_site, access: public, notes: "Schools, STEM labs"}
+  - {id: universities, name: Public university procurement pages, url: null, type: buyer_site, access: public, notes: "See procurement_url in ksa_buyers.yaml"}
+  - {id: kaust, name: KAUST procurement, url: "https://www.kaust.edu.sa", type: buyer_site, access: public, notes: "Often accepts international suppliers"}
+  - {id: rcjy, name: Royal Commission for Jubail and Yanbu colleges, url: "https://www.rcjy.gov.sa", type: buyer_site, access: public, notes: "Technical colleges"}
+  - {id: aramco_ttc, name: Saudi Aramco and SABIC training centers, url: null, type: buyer_site, access: login, notes: "Need vendor registration; the scout must not log in"}
+  - {id: tenders_aggregators, name: "Paid aggregators (Tenders Info, Global Tenders, Monaqasat)", url: null, type: aggregator, access: paid, notes: "Optional, paid"}
+  - {id: inbox, name: Inbox folder, url: "tenders/inbox/", type: portal, access: public, notes: "Files dropped in by a person. Always checked."}

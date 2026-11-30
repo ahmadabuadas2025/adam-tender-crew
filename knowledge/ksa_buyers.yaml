@@ -1,0 +1,252 @@
+_note: Seed list from BUILD_SPEC 7.6. Domains [VERIFY] on first run. Arabic names are working translations [VERIFY].
+buyers:
+- id: tvtc
+  name_en: Technical and Vocational Training Corporation
+  name_ar: المؤسسة العامة للتدريب التقني والمهني
+  type: tvtc
+  official_domains:
+  - tvtc.gov.sa
+  procurement_url: null
+  city: Riyadh
+  aliases:
+  - TVTC
+  - TVTC College of Technology
+  - College of Technology
+  - Colleges of Excellence
+  notes: null
+- id: moe
+  name_en: Ministry of Education
+  name_ar: وزارة التعليم
+  type: government
+  official_domains:
+  - moe.gov.sa
+  procurement_url: null
+  city: Riyadh
+  aliases:
+  - MOE
+  notes: null
+- id: ksu
+  name_en: King Saud University
+  name_ar: جامعة الملك سعود
+  type: university
+  official_domains:
+  - ksu.edu.sa
+  procurement_url: null
+  city: Riyadh
+  aliases:
+  - KSU
+  notes: null
+- id: kau
+  name_en: King Abdulaziz University
+  name_ar: جامعة الملك عبدالعزيز
+  type: university
+  official_domains:
+  - kau.edu.sa
+  procurement_url: null
+  city: Jeddah
+  aliases:
+  - KAU
+  notes: null
+- id: kfupm
+  name_en: King Fahd University of Petroleum and Minerals
+  name_ar: جامعة الملك فهد للبترول والمعادن
+  type: university
+  official_domains:
+  - kfupm.edu.sa
+  procurement_url: null
+  city: Dhahran
+  aliases:
+  - KFUPM
+  notes: null
+- id: kaust
+  name_en: King Abdullah University of Science and Technology
+  name_ar: جامعة الملك عبدالله للعلوم والتقنية
+  type: university
+  official_domains:
+  - kaust.edu.sa
+  procurement_url: null
+  city: Thuwal
+  aliases:
+  - KAUST
+  notes: null
+- id: iau
+  name_en: Imam Abdulrahman Bin Faisal University
+  name_ar: جامعة الإمام عبدالرحمن بن فيصل
+  type: university
+  official_domains:
+  - iau.edu.sa
+  procurement_url: null
+  city: Dammam
+  aliases: []
+  notes: null
+- id: uqu
+  name_en: Umm Al-Qura University
+  name_ar: جامعة أم القرى
+  type: university
+  official_domains:
+  - uqu.edu.sa
+  procurement_url: null
+  city: Makkah
+  aliases: []
+  notes: null
+- id: qu
+  name_en: Qassim University
+  name_ar: جامعة القصيم
+  type: university
+  official_domains:
+  - qu.edu.sa
+  procurement_url: null
+  city: Buraydah
+  aliases: []
+  notes: null
+- id: kku
+  name_en: King Khalid University
+  name_ar: جامعة الملك خالد
+  type: university
+  official_domains:
+  - kku.edu.sa
+  procurement_url: null
+  city: Abha
+  aliases: []
+  notes: null
+- id: taibahu
+  name_en: Taibah University
+  name_ar: جامعة طيبة
+  type: university
+  official_domains:
+  - taibahu.edu.sa
+  procurement_url: null
+  city: Madinah
+  aliases: []
+  notes: null
+- id: tu
+  name_en: Taif University
+  name_ar: جامعة الطائف
+  type: university
+  official_domains:
+  - tu.edu.sa
+  procurement_url: null
+  city: Taif
+  aliases: []
+  notes: null
+- id: jazanu
+  name_en: Jazan University
+  name_ar: جامعة جازان
+  type: university
+  official_domains:
+  - jazanu.edu.sa
+  procurement_url: null
+  city: Jazan
+  aliases: []
+  notes: null
+- id: pnu
+  name_en: Princess Nourah University
+  name_ar: جامعة الأميرة نورة بنت عبدالرحمن
+  type: university
+  official_domains:
+  - pnu.edu.sa
+  procurement_url: null
+  city: Riyadh
+  aliases: []
+  notes: null
+- id: imamu
+  name_en: Imam Mohammad Ibn Saud Islamic University
+  name_ar: جامعة الإمام محمد بن سعود الإسلامية
+  type: university
+  official_domains:
+  - imamu.edu.sa
+  procurement_url: null
+  city: Riyadh
+  aliases: []
+  notes: null
+- id: mu
+  name_en: Majmaah University
+  name_ar: جامعة المجمعة
+  type: university
+  official_domains:
+  - mu.edu.sa
+  procurement_url: null
+  city: Majmaah
+  aliases: []
+  notes: null
+- id: psau
+  name_en: Prince Sattam Bin Abdulaziz University
+  name_ar: جامعة الأمير سطام بن عبدالعزيز
+  type: university
+  official_domains:
+  - psau.edu.sa
+  procurement_url: null
+  city: Al-Kharj
+  aliases: []
+  notes: null
+- id: su
+  name_en: Shaqra University
+  name_ar: جامعة شقراء
+  type: university
+  official_domains:
+  - su.edu.sa
+  procurement_url: null
+  city: Shaqra
+  aliases: []
+  notes: null
+- id: uoh
+  name_en: University of Hail
+  name_ar: جامعة حائل
+  type: university
+  official_domains:
+  - uoh.edu.sa
+  procurement_url: null
+  city: Hail
+  aliases: []
+  notes: null
+- id: nbu
+  name_en: Northern Border University
+  name_ar: جامعة الحدود الشمالية
+  type: university
+  official_domains:
+  - nbu.edu.sa
+  procurement_url: null
+  city: Arar
+  aliases: []
+  notes: null
+- id: nu
+  name_en: Najran University
+  name_ar: جامعة نجران
+  type: university
+  official_domains:
+  - nu.edu.sa
+  procurement_url: null
+  city: Najran
+  aliases: []
+  notes: null
+- id: ut
+  name_en: University of Tabuk
+  name_ar: جامعة تبوك
+  type: university
+  official_domains:
+  - ut.edu.sa
+  procurement_url: null
+  city: Tabuk
+  aliases: []
+  notes: null
+- id: seu
+  name_en: Saudi Electronic University
+  name_ar: الجامعة السعودية الإلكترونية
+  type: university
+  official_domains:
+  - seu.edu.sa
+  procurement_url: null
+  city: Riyadh
+  aliases: []
+  notes: null
+- id: rcjy
+  name_en: Royal Commission for Jubail and Yanbu
+  name_ar: الهيئة الملكية للجبيل وينبع
+  type: government
+  official_domains:
+  - rcjy.gov.sa
+  procurement_url: null
+  city: Jubail
+  aliases:
+  - RCJY
+  notes: null
