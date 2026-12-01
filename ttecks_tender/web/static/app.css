@@ -388,3 +388,7 @@ table.data tfoot td { font-weight: 600; border-bottom: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.by-hand { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--rule); max-width: 70ch; }
+.by-hand h2 { font-size: var(--t-md); margin: 0 0 0.25rem; }
+.by-hand ul { margin: 0.5rem 0 0; padding-inline-start: 1.1rem; display: grid; gap: 0.35rem; }

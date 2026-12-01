@@ -27,8 +27,9 @@ copy .env.example .env          # then add at least one model key (see below)
    machines, HVAC). **Possible** means an education buyer is equipping a lab but the product is unclear.
    Research, medical, IT and ordinary purchases (cars, generators, building solar) are scored low.
    The word lists are in `knowledge/tender_keywords.yaml`; edit them and the list re-scores itself.
-   This uses **no AI and costs nothing**. The first 7- or 30-day search reads a few hundred public
-   pages (several minutes); later searches reuse the cache and take a minute or two.
+   This uses **no AI and costs nothing**, takes 1 to 3 minutes, and results show only after you
+   choose Find opportunities. Mechatronics, electrical and electronics labs at universities,
+   colleges and TVTC get extra points.
 2. On a promising tender, choose **Run the crew**. The listing is saved to `tenders/inbox/` and the
    seven agents start. Only this step uses the language model.
 3. **Agents tab.** Watch each agent start, call its tools, stamp the file and hand it on.
@@ -38,10 +39,22 @@ You can also drop your own tender files (pdf, docx, md, txt) into `tenders/inbox
 
 ## Where tenders come from
 
-[mnaqasat.daall.sa](https://mnaqasat.daall.sa) publishes a public, structured list of every new
-Etimad tender (title, buyer, reference, publish date, deadline, document fee). Its `robots.txt`
-allows the pages the app reads, and the app waits about 1.5 s between pages. Etimad itself shows a
-CAPTCHA to automated visitors, so the app links to Etimad and never tries to get past it.
+[mnaqasat.daall.sa](https://mnaqasat.daall.sa) mirrors every Etimad tender. One search (about 3
+minutes for 30 days, no AI) uses it three ways:
+
+1. **Keyword search** through the site's public read-only search API (about 35 mechatronics,
+   electrical, electronics, renewable, automotive and lab words; the site allows 60 requests a
+   minute and asks automated tools to use this API).
+2. **Education buyers:** the "open now" list on about 50 buyer pages (universities, colleges, TVTC,
+   institutes, Royal Commission bodies). Titles are filtered with the T-TECKS keywords first, and
+   only matching tenders get their detail page read.
+3. **The newest-tenders list**, so nothing published today is missed.
+
+Pages are read with a pause of about 1.5 s, as `robots.txt` allows. Keywords, search queries and
+the buyer list are all in `knowledge/tender_keywords.yaml`.
+
+Not read automatically: Etimad (CAPTCHA), KSA Tenders Gate (its terms forbid automated extraction)
+and KAUST (its own supplier system). The Opportunities tab links to them under *Also check by hand*.
 Reference numbers are Etimad's; always confirm a tender on Etimad before acting on it.
 
 ## Language models: free and stable

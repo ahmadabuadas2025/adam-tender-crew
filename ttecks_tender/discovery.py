@@ -1,14 +1,18 @@
 """Opportunity search: finds Saudi tenders from the last 1, 7 or 30 days without using an LLM.
 
-Source: mnaqasat.daall.sa, a public site that lists every new Etimad tender (title, buyer,
-reference, publish date, deadline, activity, document fee). Its robots.txt allows the pages read
-here. Etimad itself shows a CAPTCHA to automated visitors, so it is linked, never fetched.
+Source: mnaqasat.daall.sa, a public site that mirrors every Etimad tender. It offers a public,
+read-only search API (MCP over HTTP, no key, 60 requests a minute); its terms ask automated tools to
+use that API rather than pull pages in bulk. Etimad itself shows a CAPTCHA, so it is linked, never
+fetched.
 
-How it works (read-only GET requests, robots.txt honoured, one page per ~1.5 s):
-1. Read the newest-first list at /tenders, page by page, until tenders are older than the window.
-2. Score each tender 0-100 for T-TECKS training equipment (Arabic and English keywords, buyer type,
-   supply vs services). Nothing is sent anywhere.
-3. Save the list to tenders/found/opportunities.json. Hidden/run status survives later searches.
+How it works:
+1. Ask the search API for each query in knowledge/tender_keywords.yaml (mechatronics, electrical,
+   electronics, renewable, automotive and lab words). Each returns up to 20 open tenders.
+2. Read the "open now" list on about 50 education buyer pages (universities, colleges, TVTC,
+   institutes, Royal Commission), filter the titles locally, and read detail pages only for matches.
+3. Read the newest-first public list (/tenders, about 5 pages) so nothing new is missed.
+4. Score each tender 0-100 for T-TECKS training equipment and keep those published in the window.
+   Nothing is sent anywhere except the search words.
 
 LLM calls only happen when a person chooses "Run the crew" on one opportunity.
 """
@@ -53,7 +57,8 @@ def keywords() -> dict:
     terms = lambda xs: [(w, norm(w)) for w in xs or []]  # noqa: E731
     return {"families": {name: terms(ws) for name, ws in (raw.get("families") or {}).items()},
             **{k: terms(raw.get(k)) for k in ("training", "education_buyers", "supply", "off_topic",
-                                                "science_medical", "good_activities")}}
+                                                "science_medical", "good_activities")},
+            "priority_families": set(raw.get("priority_families") or [])}
 
 
 # ---------------------------------------------------------------- fetching
@@ -166,17 +171,39 @@ def _ar_date(day: str, month: str, year: str) -> date | None:
         return None
 
 
-def sitemap_refs(fetcher=fetch) -> dict[str, str]:
-    """{ref: lastmod} for open tenders listed in the site's sitemaps."""
-    refs: dict[str, str] = {}
-    for name in ("new", "tenders"):
-        try:
-            xml = fetcher(f"{SITE}/sitemaps/{name}.xml")
-        except Exception:  # noqa: BLE001
-            continue
-        for ref, mod in re.findall(r"<loc>[^<]*/tender/(\d{6,14})</loc>(?:<lastmod>([^<]+)</lastmod>)?", xml):
-            refs.setdefault(ref, (mod or "")[:10])
-    return refs
+def education_agencies(fetcher=fetch) -> list[str]:
+    """Page addresses of universities, colleges, TVTC, institutes and Royal Commission bodies."""
+    cfg = settings.load_yaml("tender_keywords.yaml")
+    pats = [re.compile(x) for x in cfg.get("education_agency_patterns") or []]
+    skip = cfg.get("education_agency_exclude") or []
+    xml = fetcher(f"{SITE}/sitemaps/agencies.xml")
+    out = []
+    for url in re.findall(r"<loc>([^<]*/agencies/[^<]+)</loc>", xml):
+        slug = url.rsplit("/", 1)[-1]
+        if any(p.search(slug) for p in pats) and not any(s in slug for s in skip):
+            out.append(url)
+    return list(dict.fromkeys(out))
+
+
+def parse_agency_open(page_html: str, url: str = "") -> list[dict]:
+    """The "open now" tenders listed on one buyer page (title, activity, city, deadline; no publish date)."""
+    body = re.sub(r"(?is)<script.*?</script>", " ", page_html)
+    m = re.search(r"<h2[^>]*>([^<]*)المفتوحة الآن</h2>\s*<ul[^>]*>(.*?)</ul>", body, re.S)
+    if not m:
+        return []
+    buyer = re.sub(r"^\s*منافسات\s*", "", _text(m.group(1))).strip() or None
+    out = []
+    for ref, title, meta in re.findall(r'<li[^>]*><a[^>]*href="/tender/(\d{6,14})"[^>]*>(.*?)</a>\s*<span[^>]*>(.*?)</span>',
+                                       m.group(2), re.S):
+        title = re.sub(r"\s*—\s*رقم\s*\d+\s*$", "", _text(title))
+        parts = [x.strip() for x in _text(meta).split("·")]
+        closes = re.search(r"(\d{4}-\d{2}-\d{2})", parts[-1] if parts else "")
+        out.append({"id": ref, "ref": ref, "title": title, "url": f"{SITE}/tender/{ref}", "buyer": buyer,
+                    "published": None, "closes": closes.group(1) if closes else None,
+                    "activity": parts[0] if len(parts) > 1 else None,
+                    "location": parts[1] if len(parts) > 2 else None, "tags": [], "source": "mnaqasat.daall.sa",
+                    "agency_url": url})
+    return out
 
 
 def load_cache() -> dict:
@@ -187,6 +214,66 @@ def load_cache() -> dict:
 def save_cache(cache: dict) -> None:
     settings.FOUND.mkdir(parents=True, exist_ok=True)
     (settings.FOUND / "tender_cache.json").write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+
+
+class SearchAPI:
+    """Minimal client for mnaqasat's public read-only MCP endpoint (JSON-RPC over HTTP POST)."""
+
+    URL = f"{SITE}/mcp"
+    MIN_INTERVAL_S = 1.1  # the site allows 60 requests a minute
+
+    def __init__(self, timeout: int = 30):
+        self.timeout, self.session, self._n, self._last = timeout, None, 0, 0.0
+
+    def _post(self, method: str, params: dict | None = None, notify: bool = False) -> Any:
+        wait = self.MIN_INTERVAL_S - (time.monotonic() - self._last)
+        if wait > 0:
+            time.sleep(wait)
+        self._n += 1
+        body: dict[str, Any] = {"jsonrpc": "2.0", "method": method, **({"params": params} if params else {})}
+        if not notify:
+            body["id"] = self._n
+        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+                   "User-Agent": USER_AGENT}
+        if self.session:
+            headers["Mcp-Session-Id"] = self.session
+        req = urllib.request.Request(self.URL, data=json.dumps(body).encode(), headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=self.timeout) as r:
+            self._last = time.monotonic()
+            self.session = r.headers.get("Mcp-Session-Id") or self.session
+            raw, ctype = r.read().decode("utf-8", "replace"), r.headers.get("Content-Type") or ""
+        if notify:
+            return None
+        if "event-stream" in ctype:
+            raw = "\n".join(line[5:].strip() for line in raw.splitlines() if line.startswith("data:"))
+        msg = json.loads(raw)
+        if "error" in msg:
+            raise RuntimeError(f"search API error: {msg['error']}")
+        return msg["result"]
+
+    def connect(self) -> None:
+        self._post("initialize", {"protocolVersion": "2025-03-26", "capabilities": {},
+                                  "clientInfo": {"name": "ttecks-tender-desk", "version": "0.3"}})
+        self._post("notifications/initialized", notify=True)
+
+    def search(self, query: str, limit: int = 20) -> list[dict]:
+        """Open tenders matching `query`, mapped to the same fields as a listing card."""
+        if self._n == 0:
+            self.connect()
+        res = self._post("tools/call", {"name": "search_tenders",
+                                        "arguments": {"query": query, "open_only": True, "limit": limit}})
+        data = res.get("structuredContent")
+        if data is None:
+            data = json.loads(next((c["text"] for c in res.get("content", []) if c.get("type") == "text"), "{}"))
+        return [api_item(i) for i in data.get("items", []) if i.get("reference_no")]
+
+
+def api_item(i: dict) -> dict:
+    ref = str(i["reference_no"])
+    return {"id": ref, "ref": ref, "title": (i.get("name") or "").strip(), "url": i.get("url") or f"{SITE}/tender/{ref}",
+            "buyer": i.get("agency"), "published": (i.get("publish_date") or "")[:10] or None,
+            "closes": (i.get("closes_at") or "")[:10] or None, "activity": i.get("activity"),
+            "tender_type": i.get("tender_type"), "tags": [], "source": "mnaqasat.daall.sa"}
 
 
 # ---------------------------------------------------------------- scoring
@@ -204,8 +291,9 @@ def relevance(item: dict, kw: dict | None = None) -> tuple[int, list[str], list[
     train, edu, sup = hits(kw["training"]), hits(kw["education_buyers"]), hits(kw["supply"])
     off, sci = hits(kw["off_topic"]), hits(kw["science_medical"])
     good_act = any(n in norm(item.get("activity") or "") for _, n in kw["good_activities"])
+    priority = bool(edu) and any(f in kw.get("priority_families", ()) for f in fams)
     score = (30 * bool(train) + (25 if fams else 0) + 10 * (len(fams) > 1) + 20 * bool(edu) + 10 * bool(sup)
-             + 5 * good_act - 40 * bool(off) - 40 * bool(sci))
+             + 10 * priority + 5 * good_act - 40 * bool(off) - 40 * bool(sci))
     if not train:
         score = min(score, 25)  # product words without any lab or training word: a normal purchase
     elif not fams:
@@ -243,23 +331,90 @@ def save_store(store: dict) -> None:
 
 
 # ---------------------------------------------------------------- main
-def discover(days: int = 7, run: RunLog | None = None, fetcher=fetch, delay: float = PAGE_DELAY_S,
-             max_details: int = 1200) -> dict:
-    """Collect every tender published in the last `days` (1, 7 or 30) and score it."""
+def discover(days: int = 7, run: RunLog | None = None, fetcher=fetch, searcher=None,
+             delay: float = PAGE_DELAY_S) -> dict:
+    """Find open tenders published in the last `days` (1, 7 or 30) that may fit T-TECKS, and score them.
+
+    `searcher(query) -> list[card]` defaults to mnaqasat's public search API; tests pass a fake one.
+    """
     if days not in WINDOWS:
         raise ValueError("days must be 1, 7 or 30")
     settings.ensure_dirs()
     run = run or RunLog("discover", label=f"Last {days} day{'s' if days > 1 else ''}")
     today = settings.today()
     since = today - timedelta(days=days - 1)  # "last 1 day" = published today
+    kw = keywords()
+    queries = settings.load_yaml("tender_keywords.yaml").get("search_queries") or []
+    searcher = searcher or SearchAPI().search
+    in_window = lambda c: bool(c.get("published")) and date.fromisoformat(c["published"]) >= since  # noqa: E731
     with run:
         run.active_agent = "scout"
         run.emit("run_started", f"Searching Saudi tenders published since {since} (no LLM)", mode="discover",
                  days=days)
         run.emit("agent_started", "Tender Scout started", agent="scout",
-                 task=f"Read the public tender list back to {since}")
+                 task=f"Search {len(queries)} T-TECKS keywords and the newest tender list back to {since}")
         found: dict[str, dict] = {}
-        pages = 0
+        seen = 0
+
+        # 1. Keyword search through the site's public API.
+        api_ok = 0
+        for n, q in enumerate(queries, 1):
+            run.emit("tool_called", f"search: {q}", agent="scout", tool="search_tenders", args={"query": q})
+            try:
+                cards = searcher(q)
+                api_ok += 1
+            except Exception as e:  # noqa: BLE001 - one failed query should not stop the search
+                run.emit("tool_result", f"Search '{q}' failed: {str(e)[:120]}", agent="scout", tool="search_tenders")
+                if n >= 3 and api_ok == 0:
+                    break  # the API is down: fall back to the newest list only
+                continue
+            seen += len(cards)
+            hits = [c for c in cards if in_window(c)]
+            for c in hits:
+                found.setdefault(c["id"], c)
+            run.emit("tool_result", f"'{q}': {len(cards)} open, {len(hits)} published in the window", agent="scout",
+                     tool="search_tenders", progress=[n, len(queries)])
+
+        # 2. The "open now" list on each university, college, TVTC and Royal Commission page. Titles are
+        #    filtered with the T-TECKS keywords first; only matching tenders get their detail page read
+        #    (for the publish date), so the search stays short.
+        try:
+            agencies = education_agencies(fetcher)
+        except Exception as e:  # noqa: BLE001
+            agencies = []
+            run.emit("tool_result", f"Could not read the buyer list: {str(e)[:120]}", agent="scout",
+                     tool="read_buyer_pages")
+        run.emit("tool_called", f"read {len(agencies)} education buyer pages", agent="scout",
+                 tool="read_buyer_pages", args={"buyers": len(agencies)})
+        candidates: dict[str, dict] = {}
+        for n, url in enumerate(agencies, 1):
+            try:
+                cards = parse_agency_open(fetcher(url), url)
+            except Exception:  # noqa: BLE001 - skip one unreadable page
+                cards = []
+            seen += len(cards)
+            for c in cards:
+                if c["id"] not in found and relevance(c, kw)[0] >= 30:
+                    candidates.setdefault(c["id"], c)
+            if n % 10 == 0 or n == len(agencies):
+                run.emit("tool_result", f"Read {n} of {len(agencies)} buyer pages; {len(candidates)} possible "
+                         f"T-TECKS tenders so far", agent="scout", tool="read_buyer_pages", progress=[n, len(agencies)])
+            time.sleep(delay)
+        cache = load_cache()
+        for ref, c in candidates.items():
+            if ref not in cache:
+                try:
+                    cache[ref] = {k: v for k, v in parse_detail(fetcher(c["url"]), ref).items() if k != "excerpt"}
+                except Exception:  # noqa: BLE001
+                    cache[ref] = {}
+                time.sleep(delay)
+            c.update({k: v for k, v in cache[ref].items() if v and k in ("published", "closes", "buyer", "location",
+                                                                          "document_fee_sar", "tender_type")})
+            if in_window(c):
+                found.setdefault(ref, c)
+        save_cache(cache)
+
+        # 3. The newest-first public list, so brand-new tenders are never missed.
         for page in range(1, MAX_PAGES + 1):
             url = f"{SITE}/tenders" + (f"?page={page}" if page > 1 else "")
             run.emit("tool_called", "read_tender_list", agent="scout", tool="read_tender_list", args={"page": page})
@@ -268,69 +423,42 @@ def discover(days: int = 7, run: RunLog | None = None, fetcher=fetch, delay: flo
             except Exception as e:  # noqa: BLE001
                 run.emit("tool_result", f"Could not read page {page}: {str(e)[:120]}", agent="scout",
                          tool="read_tender_list")
-                if page == 1:
+                if page == 1 and not api_ok:
                     raise
                 break
-            pages += 1
             if not cards:
                 break
-            in_window = [c for c in cards if c["published"] and date.fromisoformat(c["published"]) >= since]
-            for c in in_window:
+            seen += len(cards)
+            hits = [c for c in cards if in_window(c)]
+            for c in hits:
                 found.setdefault(c["id"], c)
-            run.emit("tool_result", f"Page {page}: {len(in_window)} of {len(cards)} tenders in the window",
+            run.emit("tool_result", f"Newest list page {page}: {len(hits)} of {len(cards)} in the window",
                      agent="scout", tool="read_tender_list")
             dated = [c for c in cards if c["published"]]
             if dated and all(date.fromisoformat(c["published"]) < since for c in dated):
                 break
             time.sleep(delay)
 
-        # The list only reaches back a few days. For longer windows, take tender numbers from the
-        # sitemap and read each detail page once (cached in tenders/found/tender_cache.json).
-        oldest_listed = min((date.fromisoformat(c["published"]) for c in found.values() if c.get("published")),
-                            default=today)
-        if days > 1 and oldest_listed > since:
-            cache = load_cache()
-            refs = sitemap_refs(fetcher)
-            todo = [r for r, mod in refs.items() if r not in found and r not in cache
-                    and (not mod or date.fromisoformat(mod) >= since - timedelta(days=2))][:max_details]
-            cached = [cache[r] for r in refs if r in cache and r not in found]
-            run.emit("tool_result", f"Sitemap lists {len(refs)} open tenders; {len(todo)} new pages to read, "
-                     f"{len(cached)} already cached", agent="scout", tool="read_sitemap")
-            for n, ref in enumerate(todo, 1):
-                try:
-                    cache[ref] = parse_detail(fetcher(f"{SITE}/tender/{ref}"), ref)
-                except Exception as e:  # noqa: BLE001
-                    cache[ref] = {"id": ref, "ref": ref, "error": str(e)[:120]}
-                if n % 10 == 0 or n == len(todo):
-                    save_cache(cache)
-                    run.emit("tool_result", f"Read {n} of {len(todo)} tender pages", agent="scout",
-                             tool="read_tender_page", progress=[n, len(todo)])
-                time.sleep(delay)
-            for ref in refs:
-                c = cache.get(ref)
-                if c and not c.get("error") and c.get("published") and date.fromisoformat(c["published"]) >= since:
-                    found.setdefault(ref, {k: v for k, v in c.items() if k != "excerpt"})
-
         old = load_store().get("items", {})
-        kw = keywords()
         items: dict[str, dict] = {}
         for oid, c in found.items():
             if c.get("closes") and date.fromisoformat(c["closes"]) < today:
                 continue
             score, words, fams = relevance(c, kw)
             prev = old.get(oid, {})
-            c.update(score=score, tier=tier(score), matched_words=words, families=fams, found_at=prev.get("found_at", _now_iso()),
+            c.update(score=score, tier=tier(score), matched_words=words, families=fams,
+                     found_at=prev.get("found_at", _now_iso()),
                      days_left=(date.fromisoformat(c["closes"]) - today).days if c.get("closes") else None,
                      status=prev.get("status", "new"), run_id=prev.get("run_id"), inbox_file=prev.get("inbox_file"))
             items[oid] = c
-        store = {"updated": _now_iso(), "days": days, "since": since.isoformat(), "pages_read": pages,
-                 "total_in_window": len(found), "items": items}
+        store = {"updated": _now_iso(), "days": days, "since": since.isoformat(), "queries": len(queries),
+                 "total_in_window": len(items), "items": items}
         save_store(store)
         counts = {t: sum(1 for i in items.values() if i["tier"] == t) for t in ("high", "medium", "low")}
-        msg = (f"Read {len(found)} tenders from the last {days} day(s): {counts['high']} highly relevant, "
-               f"{counts['medium']} possibly relevant.")
+        msg = (f"Checked {len(items)} open tenders from the last {days} day(s): {counts['high']} strong fit, "
+               f"{counts['medium']} possible.")
         run.emit("agent_finished", msg, agent="scout", stamp=f"{counts['high'] + counts['medium']} relevant",
-                 tone="ok" if counts["high"] else "warn", output={"counts": counts, "days": days, "read": len(found)})
+                 tone="ok" if counts["high"] else "warn", output={"counts": counts, "days": days, "read": len(items)})
         run.emit("run_finished", msg, status="done", counts=counts)
     return store | {"run_id": run.run_id}
 

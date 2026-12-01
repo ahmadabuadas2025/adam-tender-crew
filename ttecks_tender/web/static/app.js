@@ -341,7 +341,15 @@ $("#opp-hidden").addEventListener("change", loadOpps);
 
 const fmtDate = (iso) => iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "—";
 
+// Results appear only after a search started in this tab (the person asked for a clean screen).
+const SEARCHED = "ttecks-searched";
+
 async function loadOpps() {
+  if (!sessionStorage.getItem(SEARCHED)) {
+    $("#opp-summary").textContent = "";
+    $("#opps").innerHTML = `<li class="empty big">Pick a time window and choose Find opportunities. The search covers about 50 Saudi universities, colleges, TVTC and Royal Commission buyers plus a keyword search of all government tenders.</li>`;
+    return;
+  }
   const tier = $("#opp-all").checked ? "low" : "medium";
   const data = await api(`/api/opportunities?tier=${tier}&hidden=${$("#opp-hidden").checked}`);
   if (data.updated) {
@@ -420,10 +428,13 @@ function followFind(runId) {
       after = ev.seq;
       const p = ev.data?.progress;
       if (p) $(".progress i", box).style.width = `${Math.max(3, (p[0] / p[1]) * 100)}%`;
-      if (ev.type === "tool_result" || ev.type === "tool_called") $("#find-msg").textContent = ev.type === "tool_called" && ev.data?.args?.page ? `Reading tender list, page ${ev.data.args.page}…` : ev.message;
+      if (ev.type === "tool_result" || ev.type === "tool_called") $("#find-msg").textContent = ev.type === "tool_called" && ev.data?.args?.page ? `Reading the newest tender list, page ${ev.data.args.page}…` : ev.type === "tool_called" && ev.data?.args?.query ? `Searching for “${ev.data.args.query}”…` : ev.message;
       if (ev.type === "error") { box.innerHTML = `<p class="form-error">${esc(ev.message)}</p>`; }
       if (ev.type === "run_finished") {
-        if (ev.data?.status !== "error") box.innerHTML = `<p class="callout ok">${esc(ev.message)}</p>`;
+        if (ev.data?.status !== "error") {
+          box.innerHTML = `<p class="callout ok">${esc(ev.message)}</p>`;
+          sessionStorage.setItem(SEARCHED, runId);
+        }
         $("#find").disabled = false;
         loadOpps(); loadRuns();
         return;

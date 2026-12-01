@@ -58,6 +58,20 @@ families:
     - robot
     - process control
     - fluid power
+    - ميكاترونيك
+    - الآلات الدقيقة
+    - تقنية التحكم
+    - الأنظمة الآلية
+    - المستشعرات
+    - الحساسات
+    - المحركات المؤازرة
+    - خطوط الإنتاج
+    - التصنيع الذكي
+    - الصناعة الرابعة
+    - servo
+    - sensor
+    - industry 4.0
+    - smart manufacturing
   Renewable energy:
     - الطاقة المتجددة
     - طاقة متجددة
@@ -70,14 +84,15 @@ families:
     - توربين
     - خلايا الوقود
     - خلية وقود
-    - الهيدروجين
+    - طاقة الهيدروجين
+    - الهيدروجين الأخضر
     - renewable
     - solar
     - photovoltaic
     - wind turbine
     - wind energy
     - fuel cell
-    - hydrogen
+    - hydrogen energy
   Automotive & EV:
     - السيارات الكهربائية
     - المركبات الكهربائية
@@ -120,6 +135,10 @@ families:
     - power systems
     - electrical installation
     - smart home
+    - التقنية الكهربائية
+    - الهندسة الكهربائية
+    - الوقاية الكهربائية
+    - electrical engineering
   HVAC & refrigeration:
     - التبريد والتكييف
     - تبريد وتكييف
@@ -129,6 +148,66 @@ families:
     - hvac
     - refrigeration
     - air conditioning
+
+# Families T-TECKS wants most (mechatronics and electrical labs): +10 when the buyer is a university,
+# college, institute or TVTC.
+priority_families: [Automation & control, Electrical power & machines, Electronics & embedded]
+
+# Buyer pages read on every search (their "open now" list). Regular expressions on the page address
+# in https://mnaqasat.daall.sa/sitemaps/agencies.xml (Arabic names written in Latin letters):
+# jama = university, klya = college, tdryb-al-tqny = TVTC, al-hyya-al-mlkya = Royal Commission,
+# mhd = institute, akadymya = academy, wzara-al-tlym = Ministry of Education.
+education_agency_patterns:
+  - "^[0-9]+-(al-)?jama-"
+  - "klya"
+  - "tdryb-al-tqny"
+  - "hyya-al-mlkya"
+  - "^[0-9]+-(al-)?mhd-"
+  - "akadymya"
+  - "wzara-al-tlym$"
+  - "mdyna-al-mlk-bdalzyz-lllwm"
+  - "sndwq-al-tlym"
+education_agency_exclude: ["brnamj-al-khdmat", "al-swdya-al-alktrwnya"]
+
+# What the search asks mnaqasat's public search API for (each query returns up to 20 open tenders).
+# The API matches whole words as written, so list both forms ("التدريبية" and "تدريبية").
+# Fewer queries = faster search (about 1 second each).
+search_queries:
+  - التدريبية
+  - تدريبية
+  - التعليمية
+  - تعليمية
+  - معامل
+  - معمل
+  - مختبرات
+  - ورش
+  - ميكاترونكس
+  - الميكاترونكس
+  - ميكاترونيكس
+  - الإلكترونيات
+  - إلكترونيات
+  - التحكم
+  - PLC
+  - الأتمتة
+  - المتحكمات
+  - هيدروليك
+  - الهيدروليك
+  - نيوماتيك
+  - روبوت
+  - الروبوتات
+  - الآلات الكهربائية
+  - إلكترونيات القوى
+  - الطاقة المتجددة
+  - الطاقة الشمسية
+  - السيارات الكهربائية
+  - ميكانيكا
+  - التبريد والتكييف
+  - إنترنت الأشياء
+  - المعهد الصناعي
+  - الكلية التقنية
+  - trainer
+  - laboratory
+  - training equipment
 
 # Words that say the tender is for teaching or training equipment, or a lab or workshop.
 training:
@@ -305,6 +384,11 @@ science_medical:
   - تشريح
   - جيولوج
   - بيطري
+  - تطهير
+  - تعقيم
+  - بيروكسيد
+  - الكليات الصحية
+  - محاكاة طبية
   - medical
   - hospital
   - chemical

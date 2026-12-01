@@ -60,18 +60,40 @@ def test_discover_uses_window_and_keeps_status(isolated_outputs, monkeypatch, tm
     pages = {f"{discovery.SITE}/tenders": _page("daall_list.html")}
 
     def fake_fetch(url):
-        if url in pages:
-            return pages[url]
-        if "sitemaps" in url:
-            return "<urlset></urlset>"
-        return "<html></html>"  # list page 2: no cards, stop
+        return pages.get(url, "<html></html>")  # list page 2: no cards, stop
 
-    store = discovery.discover(1, fetcher=fake_fetch, delay=0)
-    assert store["total_in_window"] >= 1
+    asked = []
+
+    def fake_search(query):
+        asked.append(query)
+        return [discovery.api_item({
+            "reference_no": "261139099999", "name": "توريد أجهزة تدريبية لمعمل الميكاترونكس",
+            "agency": "المؤسسة العامة للتدريب التقني والمهني", "activity": "تجارة الأدوات والآلات والأجهزة",
+            "publish_date": "2026-11-30", "closes_at": "2026-12-20T09:59:00+03:00"}),
+            discovery.api_item({"reference_no": "251139000001", "name": "قديمة", "publish_date": "2026-10-01"})]
+
+    store = discovery.discover(1, fetcher=fake_fetch, searcher=fake_search, delay=0)
+    assert asked  # the keyword list was used
+    api_hit = store["items"]["261139099999"]
+    assert api_hit["tier"] == "high" and api_hit["closes"] == "2026-12-20"
+    assert "251139000001" not in store["items"]  # published before the window
+    assert len(store["items"]) >= 2  # plus the newest-list cards
     oid = next(iter(store["items"]))
     discovery.set_status(oid, "hidden")
-    store2 = discovery.discover(1, fetcher=fake_fetch, delay=0)
+    store2 = discovery.discover(1, fetcher=fake_fetch, searcher=fake_search, delay=0)
     assert store2["items"][oid]["status"] == "hidden"  # a new search keeps the person's choices
+
+
+def test_search_still_works_when_the_api_is_down(isolated_outputs, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "FOUND", tmp_path / "found")
+    monkeypatch.setenv("TENDER_TODAY", "2026-11-30")
+    pages = {f"{discovery.SITE}/tenders": _page("daall_list.html")}
+
+    def down(query):
+        raise OSError("connection refused")
+
+    store = discovery.discover(1, fetcher=lambda u: pages.get(u, "<html></html>"), searcher=down, delay=0)
+    assert store["items"]  # the newest list alone still gives results
 
 
 def test_bad_window_rejected():
@@ -159,3 +181,35 @@ def test_quote_without_products_is_incomplete():
     from ttecks_tender.tools.pricing import calculate_quote
     q = calculate_quote([], training_days=10, trips=2)["quote"]
     assert q.complete is False and q.total_sar_inc_vat is None
+
+
+def test_buyer_page_open_list_and_education_filter():
+    cards = discovery.parse_agency_open(_page("daall_agency.html"))
+    assert [c["ref"] for c in cards] == ["261139000765", "261139099001"]  # only the "open now" list
+    c = cards[1]
+    assert c["buyer"] == "المؤسسة العامة للتدريب التقني والمهني" and c["closes"] == "2026-12-20"
+    assert c["title"].endswith("التحكم الآلي") and c["location"] == "الرياض"
+    xml = "".join(f"<loc>{discovery.SITE}/agencies/{s}</loc>" for s in
+                  ["282-jama-al-mlk-swd", "122-al-mwssa-al-ama-lltdryb-al-tqny-walmhny", "93-al-qwat-al-brya",
+                   "304-ryasa-al-hyya-al-mlkya-lljbyl-wynb", "178-brnamj-al-khdmat-al-shyh-balhyya-al-mlkya-baljbyl"])
+    urls = discovery.education_agencies(lambda u: xml)
+    assert [u.rsplit("/", 1)[1].split("-")[0] for u in urls] == ["282", "122", "304"]
+
+
+def test_buyer_pages_feed_the_search(isolated_outputs, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "FOUND", tmp_path / "found")
+    monkeypatch.setenv("TENDER_TODAY", "2026-11-30")
+    agency = f"{discovery.SITE}/agencies/122-al-mwssa-al-ama-lltdryb-al-tqny-walmhny"
+    detail = '<html><body>منافسة عامة من المؤسسة العامة للتدريب التقني والمهني بعنوان «x» نُشر 2026-11-29</body></html>'
+    pages = {f"{discovery.SITE}/sitemaps/agencies.xml": f"<loc>{agency}</loc>", agency: _page("daall_agency.html"),
+             f"{discovery.SITE}/tender/261139099001": detail}
+    read = []
+
+    def fake_fetch(url):
+        read.append(url)
+        return pages.get(url, "<html></html>")
+
+    store = discovery.discover(7, fetcher=fake_fetch, searcher=lambda q: [], delay=0)
+    hit = store["items"]["261139099001"]
+    assert hit["tier"] == "high" and hit["published"] == "2026-11-29"
+    assert f"{discovery.SITE}/tender/261139000765" not in read  # off-topic titles never get a detail read
