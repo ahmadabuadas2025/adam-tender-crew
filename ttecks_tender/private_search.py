@@ -49,7 +49,8 @@ def search(query: str, days: int = 30, num: int = 10) -> list[dict]:
         rid = "web-" + hashlib.sha1(link.encode()).hexdigest()[:10]
         out.append({"id": rid, "ref": rid, "title": (r.get("title") or "").strip(), "url": link,
                     "snippet": (r.get("snippet") or "").strip(), "date_text": r.get("date"), "buyer": None,
-                    "published": None, "closes": None, "activity": None, "tags": [], "source": host,
+                    "published": None, "closes": None, "activity": None, "tags": [],
+                    "source": "web search" if host.endswith("google.com") else host,  # Google redirect links
                     "sector": "unknown", "query": query})
     return out
 

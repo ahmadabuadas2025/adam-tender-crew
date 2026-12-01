@@ -229,14 +229,14 @@ reference_queries:
 # Each query uses one search credit. Only result titles and snippets are read, then the AI check
 # decides which are real requests to buy.
 private_queries:
-  - طلب عروض أسعار تجهيز معمل
-  - طلب عروض أسعار أجهزة تدريبية
-  - مناقصة تجهيز معامل جامعة
-  - طلب تقديم عروض معامل تدريب
-  - RFQ training equipment laboratory Saudi Arabia
-  - tender mechatronics lab equipment Saudi Arabia
-  - RFP technical training center lab equipment Saudi
-  - call for suppliers educational lab trainers Saudi Arabia
+  - "site:linkedin.com RFQ training equipment Saudi Arabia"
+  - "site:linkedin.com RFQ lab equipment university Saudi"
+  - "site:linkedin.com طلب عروض أسعار تجهيز معامل"
+  - "site:edu.sa مناقصة تجهيز معامل"
+  - "site:edu.sa طلب عروض أسعار أجهزة معامل"
+  - "tender mechatronics lab equipment Saudi Arabia"
+  - "RFQ technical training institute lab equipment Saudi Arabia"
+  - "طلب عروض أسعار أجهزة تدريبية السعودية"
 
 # Words that say the tender is for teaching or training equipment, or a lab or workshop.
 training:
