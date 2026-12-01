@@ -129,8 +129,13 @@ def start_discover(payload: dict = Body(...)) -> dict:
 @app.get("/api/opportunities")
 def opportunities(tier: str = "high", hidden: bool = False, sector: str = "all") -> dict:
     store = discovery.load_store()
-    items = discovery.list_opportunities(include_hidden=hidden, min_tier=tier if tier in ("high", "medium", "low") else "high",
-                                          sector=sector if sector in ("government", "private", "unknown") else "all")
+    sector = sector if sector in ("government", "private", "unknown") else "all"
+    everything = discovery.list_opportunities(include_hidden=hidden, min_tier="low", sector=sector)
+    best = everything[0] if everything else None
+    if tier == "low":  # "weaker matches": everything with some signal, closest first
+        items = [i for i in everything if (i.get("score") or 0) >= 20][:60]
+    else:
+        items = [i for i in everything if i["tier"] == "high"]
     for i in items:
         i.pop("excerpt", None)
         if i.get("closes"):
@@ -138,6 +143,7 @@ def opportunities(tier: str = "high", hidden: bool = False, sector: str = "all")
             i["days_left"] = (_d.fromisoformat(i["closes"]) - settings.today()).days
     return {"updated": store.get("updated"), "days": store.get("days"), "since": store.get("since"),
             "total_in_window": store.get("total_in_window"), "items": items,
+            "best": {k: best.get(k) for k in ("title", "score", "buyer", "url")} if best else None,
             "similar_past": store.get("similar_past") or [], "ai": store.get("ai", False),
             "private": store.get("private", False),
             "can_ai": ai_match.available(), "can_private": private_search.enabled()}

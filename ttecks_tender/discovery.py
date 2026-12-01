@@ -494,8 +494,10 @@ def discover(days: int = 7, run: RunLog | None = None, fetcher=fetch, searcher=N
             score, words, fams = relevance(c, kw)
             c.update(kw_score=score, score=score, matched_words=words, families=fams)
         if use_ai and (ai_rater or ai_match.available()):
-            todo = [c for c in pool.values() if c["kw_score"] >= 40 or c["id"].startswith("web-")]
-            todo = sorted(todo, key=lambda c: -c["kw_score"])[:80]
+            # Anything with a lab, training or product-family word: the AI can see fits the keywords miss.
+            todo = [c for c in pool.values()
+                    if c["kw_score"] >= 15 or c.get("matched_words") or c["id"].startswith("web-")]
+            todo = sorted(todo, key=lambda c: -c["kw_score"])[:120]
             rated = (ai_rater or (lambda xs: ai_match.rate(xs, run)))(todo) if todo else {}
             for oid, r in rated.items():
                 c = pool[oid]

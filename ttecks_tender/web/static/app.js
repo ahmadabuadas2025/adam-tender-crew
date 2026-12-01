@@ -357,14 +357,14 @@ async function loadOpps() {
     $("#opp-past").innerHTML = "";
     return;
   }
-  const tier = $("#opp-all").checked ? "medium" : "high";
+  const tier = $("#opp-all").checked ? "low" : "high";
   const data = await api(`/api/opportunities?tier=${tier}&hidden=${$("#opp-hidden").checked}&sector=${oppSector}`);
   const notes = [];
   if (!data.ai) notes.push(data.can_ai ? "Scores are keyword-based (AI check was off)." : "Scores are keyword-based: add a model key to .env for the AI check.");
   if (!data.private) notes.push(data.can_private ? "Private sector was not searched." : "Private sector search is off: add a free SERPER_API_KEY (serper.dev) to .env.");
   if (data.updated) {
     const when = new Date(data.updated).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-    $("#opp-summary").textContent = `Last search ${when}: ${data.total_in_window ?? "?"} tenders published since ${fmtDate(data.since)}. ${data.items.length} open tender${data.items.length === 1 ? "" : "s"} match T-TECKS's work ${tier === "high" ? "70 %" : "50 %"} or more. ${notes.join(" ")}`;
+    $("#opp-summary").textContent = `Last search ${when}: ${data.total_in_window ?? "?"} tenders published since ${fmtDate(data.since)}. ${data.items.length} open tender${data.items.length === 1 ? "" : "s"} ${tier === "high" ? "match T-TECKS's work 70 % or more" : "show any sign of fit (closest first)"}. ${notes.join(" ")}`;
   } else {
     $("#opp-summary").textContent = "";
   }
@@ -394,7 +394,7 @@ async function loadOpps() {
         <button class="linkish" data-hide="${esc(o.id)}" data-undo="${o.status === "hidden"}">${o.status === "hidden" ? "Show again" : "Hide"}</button>
       </div>
     </li>`;
-  }).join("") || `<li class="empty big">${data.updated ? "No open tender in this window matches T-TECKS's work 70 % or more. That is common: lab fit-out tenders come in waves. Try 30 days, and see below which buyers ran matching tenders recently." : "No search yet. Pick a time window and choose Find opportunities."}</li>`;
+  }).join("") || `<li class="empty big">${data.updated ? `No open tender in this window matches T-TECKS's work 70 % or more. ${data.best ? `The closest scores ${esc(data.best.score)} %: <span dir="auto" lang="ar">${esc(data.best.title)}</span>. ` : ""}Tick “Also show weaker matches” to see them all. Lab fit-out tenders come in waves; below are the buyers that ran matching tenders recently.` : "No search yet. Pick a time window and choose Find opportunities."}</li>`;
   const past = data.similar_past || [];
   $("#opp-past").innerHTML = past.length ? `
     <h2>Matching tenders from the last two years (closed)</h2>
