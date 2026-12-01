@@ -336,6 +336,12 @@ $$(".win button").forEach((b) => b.addEventListener("click", () => {
   oppDays = Number(b.dataset.days);
   $$(".win button").forEach((x) => x.setAttribute("aria-checked", x === b));
 }));
+let oppSector = "all";
+$$(".sector button").forEach((b) => b.addEventListener("click", () => {
+  oppSector = b.dataset.sector;
+  $$(".sector button").forEach((x) => x.setAttribute("aria-checked", x === b));
+  loadOpps();
+}));
 $("#opp-all").addEventListener("change", loadOpps);
 $("#opp-hidden").addEventListener("change", loadOpps);
 
@@ -347,14 +353,18 @@ const SEARCHED = "ttecks-searched";
 async function loadOpps() {
   if (!sessionStorage.getItem(SEARCHED)) {
     $("#opp-summary").textContent = "";
-    $("#opps").innerHTML = `<li class="empty big">Pick a time window and choose Find opportunities. The search covers about 50 Saudi universities, colleges, TVTC and Royal Commission buyers plus a keyword search of all government tenders.</li>`;
+    $("#opps").innerHTML = `<li class="empty big">Pick a time window and choose Find opportunities. The search covers about 50 Saudi universities, colleges, TVTC and Royal Commission buyers plus a keyword search of all government tenders, and lists only tenders that match T-TECKS's work 70 % or more.</li>`;
+    $("#opp-past").innerHTML = "";
     return;
   }
-  const tier = $("#opp-all").checked ? "low" : "medium";
-  const data = await api(`/api/opportunities?tier=${tier}&hidden=${$("#opp-hidden").checked}`);
+  const tier = $("#opp-all").checked ? "medium" : "high";
+  const data = await api(`/api/opportunities?tier=${tier}&hidden=${$("#opp-hidden").checked}&sector=${oppSector}`);
+  const notes = [];
+  if (!data.ai) notes.push(data.can_ai ? "Scores are keyword-based (AI check was off)." : "Scores are keyword-based: add a model key to .env for the AI check.");
+  if (!data.private) notes.push(data.can_private ? "Private sector was not searched." : "Private sector search is off: add a free SERPER_API_KEY (serper.dev) to .env.");
   if (data.updated) {
     const when = new Date(data.updated).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-    $("#opp-summary").textContent = `Last search ${when}: ${data.total_in_window ?? "?"} tenders published since ${fmtDate(data.since)}. Showing ${data.items.length} ${tier === "low" ? "" : "relevant "}open tender${data.items.length === 1 ? "" : "s"}.`;
+    $("#opp-summary").textContent = `Last search ${when}: ${data.total_in_window ?? "?"} tenders published since ${fmtDate(data.since)}. ${data.items.length} open tender${data.items.length === 1 ? "" : "s"} match T-TECKS's work ${tier === "high" ? "70 %" : "50 %"} or more. ${notes.join(" ")}`;
   } else {
     $("#opp-summary").textContent = "";
   }
@@ -364,11 +374,13 @@ async function loadOpps() {
     const urgent = o.days_left != null && o.days_left < 10;
     const ran = o.status === "run";
     return `<li class="opp ${o.status === "hidden" ? "is-hidden" : ""}">
-      <div class="o-score ${t}" title="Relevance to T-TECKS training equipment"><b>${esc(o.score)}</b><span>${o.tier === "high" ? "Strong" : o.tier === "medium" ? "Possible" : "Weak"}</span></div>
+      <div class="o-score ${t}" title="How closely this tender matches what T-TECKS builds"><b>${esc(o.score)}%</b><span>match</span></div>
       <div class="o-body">
         <h3 dir="auto" lang="ar">${esc(o.title)}</h3>
-        <p class="o-buyer" dir="auto">${esc(o.buyer || "Buyer not stated")}</p>
-        <p class="o-meta"><span>Ref ${esc(o.ref)}</span><span>Published ${esc(fmtDate(o.published))}</span>
+        <p class="o-buyer" dir="auto">${esc(o.buyer || "Buyer not stated")} <span class="o-sector">${o.sector === "private" ? "Private sector" : o.sector === "government" ? "Government" : "Buyer type unclear"}${o.id.startsWith("web-") ? `, found on ${esc(o.source)}` : ""}</span></p>
+        ${o.ai_reason ? `<p class="o-ai"><b>AI:</b> ${esc(o.ai_reason)} <span class="muted">(keywords ${esc(o.kw_score)}%)</span></p>` : ""}
+        ${o.snippet ? `<p class="o-snippet" dir="auto">${esc(o.snippet)}</p>` : ""}
+        <p class="o-meta"><span>${o.id.startsWith("web-") ? "Web result" : `Ref ${esc(o.ref)}`}</span><span>Published ${esc(fmtDate(o.published))}</span>
           <span class="${urgent ? "urgent" : ""}">${esc(left)}</span>
           ${o.document_fee_sar ? `<span>Documents ${esc(o.document_fee_sar)} SAR</span>` : ""}
           ${o.activity ? `<span dir="auto">${esc(o.activity)}</span>` : ""}</p>
@@ -382,7 +394,16 @@ async function loadOpps() {
         <button class="linkish" data-hide="${esc(o.id)}" data-undo="${o.status === "hidden"}">${o.status === "hidden" ? "Show again" : "Hide"}</button>
       </div>
     </li>`;
-  }).join("") || `<li class="empty big">${data.updated ? "No open tender in this window matches T-TECKS products. Try 30 days, or show the weaker matches." : "No search yet. Pick a time window and choose Find opportunities."}</li>`;
+  }).join("") || `<li class="empty big">${data.updated ? "No open tender in this window matches T-TECKS's work 70 % or more. That is common: lab fit-out tenders come in waves. Try 30 days, and see below which buyers ran matching tenders recently." : "No search yet. Pick a time window and choose Find opportunities."}</li>`;
+  const past = data.similar_past || [];
+  $("#opp-past").innerHTML = past.length ? `
+    <h2>Matching tenders from the last two years (closed)</h2>
+    <p class="muted">The kind of project the search looks for, and who buys it. Watch these buyers for their next lab.</p>
+    <ol class="past">${past.map((c) => `<li>
+      <b>${esc(c.score)}%</b>
+      <span class="p-title" dir="auto" lang="ar">${esc(c.title)}</span>
+      <span class="p-meta" dir="auto">${esc(c.buyer || "")}, published ${esc(fmtDate(c.published))} ${esc((c.published || "").slice(0, 4))}</span>
+      <a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Open listing</a></li>`).join("")}</ol>` : "";
   $$("#opps [data-run]").forEach((b) => b.addEventListener("click", () => runOpp(b.dataset.run, b)));
   $$("#opps [data-hide]").forEach((b) => b.addEventListener("click", async () => {
     await api(`/api/opportunities/${encodeURIComponent(b.dataset.hide)}/hide`, { method: "POST", body: JSON.stringify({ undo: b.dataset.undo === "true" }) });
@@ -410,7 +431,7 @@ $("#find").addEventListener("click", async () => {
   const btn = $("#find");
   btn.disabled = true;
   try {
-    const r = await api("/api/discover", { method: "POST", body: JSON.stringify({ days: oppDays }) });
+    const r = await api("/api/discover", { method: "POST", body: JSON.stringify({ days: oppDays, ai: $("#opp-ai").checked, private: $("#opp-private").checked }) });
     followFind(r.run_id);
   } catch (e) {
     btn.disabled = false;

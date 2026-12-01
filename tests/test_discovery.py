@@ -41,7 +41,14 @@ def test_relevance_ranks_training_labs_over_catering():
     ("توريد وتركيب أجهزة تدريبية لمعمل التبريد والتكييف", "الكلية التقنية بالرياض", "high"),
     ("توريد أجهزة تدريب على المتحكمات المنطقية المبرمجة PLC", "المؤسسة العامة للتدريب التقني والمهني", "high"),
     ("تجهيز معمل السيارات الكهربائية", "الكلية التقنية بجدة", "high"),
-    ("تأمين وتوريد المستلزمات التعليمية للمعامل", "جامعة أم القرى", "medium"),
+    ("تجهيز معامل بكالوريوس العلوم في هندسة الميكاترونيكس بكلية الهندسة بالخرج", "جامعة الأمير سطام بن عبدالعزيز", "high"),
+    ("توريد وتركيب معمل التحكم الألي والحاكمات المنطقية المبرمجة بجامعة بيشة", "جامعة بيشة", "high"),
+    ("توريد أجهزة تدريبية لمعمل التبريد", "شركة المياه الوطنية", "medium"),  # lab trainer, not an education buyer
+    # Labs T-TECKS does not equip, lab furniture and consumables, "power factor" (معامل القدرة).
+    ("تأمين وتوريد المستلزمات التعليمية للمعامل", "جامعة أم القرى", "low"),
+    ("تأمين طاولات معامل وورش لتخصص الكهرباء والالكترونيات", "المؤسسة العامة للتدريب التقني والمهني", "medium"),
+    ("تأمين جهاز قياس معامل القدرة لقسم الكهرباء بالكلية التقنية", "المؤسسة العامة للتدريب التقني والمهني", "low"),
+    ("تجهيز معامل قسم الجغرافيا بأجهزة نظم المعلومات الجغرافية", "جامعة الملك فيصل", "low"),
     # Not T-TECKS work: research/medical labs, building solar, fleet cars, computer labs.
     ("توريد وتركيب وتشغيل اجهزة بحثية ومستلزمات وادوات معملية مركز الصحة الواحدة", "جامعة الملك فيصل", "low"),
     ("تجهيز معمل فسيولوجية الجهد البدني وعلم الحركة", "جامعة حائل", "low"),
@@ -49,7 +56,7 @@ def test_relevance_ranks_training_labs_over_catering():
     ("توريد سيارات للجامعة", "جامعة تبوك", "low"),
     ("تجهيز معمل الحاسب الآلي", "جامعة طيبة", "low"),
 ])
-def test_relevance_follows_ttecks_products(title, buyer, want):
+def test_relevance_follows_ttecks_work(title, buyer, want):
     score, _, _ = discovery.relevance({"title": title, "buyer": buyer})
     assert discovery.tier(score) == want, (title, score)
 
@@ -72,7 +79,7 @@ def test_discover_uses_window_and_keeps_status(isolated_outputs, monkeypatch, tm
             "publish_date": "2026-11-30", "closes_at": "2026-12-20T09:59:00+03:00"}),
             discovery.api_item({"reference_no": "251139000001", "name": "قديمة", "publish_date": "2026-10-01"})]
 
-    store = discovery.discover(1, fetcher=fake_fetch, searcher=fake_search, delay=0)
+    store = discovery.discover(1, fetcher=fake_fetch, searcher=fake_search, delay=0, use_ai=False, include_private=False)
     assert asked  # the keyword list was used
     api_hit = store["items"]["261139099999"]
     assert api_hit["tier"] == "high" and api_hit["closes"] == "2026-12-20"
@@ -80,7 +87,7 @@ def test_discover_uses_window_and_keeps_status(isolated_outputs, monkeypatch, tm
     assert len(store["items"]) >= 2  # plus the newest-list cards
     oid = next(iter(store["items"]))
     discovery.set_status(oid, "hidden")
-    store2 = discovery.discover(1, fetcher=fake_fetch, searcher=fake_search, delay=0)
+    store2 = discovery.discover(1, fetcher=fake_fetch, searcher=fake_search, delay=0, use_ai=False, include_private=False)
     assert store2["items"][oid]["status"] == "hidden"  # a new search keeps the person's choices
 
 
@@ -92,7 +99,7 @@ def test_search_still_works_when_the_api_is_down(isolated_outputs, monkeypatch, 
     def down(query):
         raise OSError("connection refused")
 
-    store = discovery.discover(1, fetcher=lambda u: pages.get(u, "<html></html>"), searcher=down, delay=0)
+    store = discovery.discover(1, fetcher=lambda u: pages.get(u, "<html></html>"), searcher=down, delay=0, use_ai=False, include_private=False)
     assert store["items"]  # the newest list alone still gives results
 
 
@@ -209,7 +216,71 @@ def test_buyer_pages_feed_the_search(isolated_outputs, monkeypatch, tmp_path):
         read.append(url)
         return pages.get(url, "<html></html>")
 
-    store = discovery.discover(7, fetcher=fake_fetch, searcher=lambda q: [], delay=0)
+    store = discovery.discover(7, fetcher=fake_fetch, searcher=lambda q: [], delay=0, use_ai=False, include_private=False)
     hit = store["items"]["261139099001"]
     assert hit["tier"] == "high" and hit["published"] == "2026-11-29"
     assert f"{discovery.SITE}/tender/261139000765" not in read  # off-topic titles never get a detail read
+
+
+def test_wrong_etimad_activity_does_not_hide_a_lab():
+    item = {"title": "تامين وسائل تدريب لمعمل الحساسات والآلات الكهربائية لتخصص الالكترونيات",
+            "buyer": "المؤسسة العامة للتدريب التقني والمهني",
+            "activity": "التشغيل والصيانة والنظافة للمنشآت - التشغيل والصيانة"}
+    assert discovery.relevance(item)[0] >= discovery.STRONG
+
+
+def test_closed_matches_are_kept_as_references(isolated_outputs, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "FOUND", tmp_path / "found")
+    monkeypatch.setenv("TENDER_TODAY", "2026-11-30")
+    old_lab = discovery.api_item({"reference_no": "260339000001", "agency": "جامعة الأمير سطام بن عبدالعزيز",
+                                  "name": "تجهيز معامل بكالوريوس العلوم في هندسة الميكاترونيكس بكلية الهندسة",
+                                  "publish_date": "2026-03-02", "closes_at": "2026-04-01T10:00:00+03:00"})
+    store = discovery.discover(7, fetcher=lambda u: "<html></html>", searcher=lambda q: [],
+                               past_searcher=lambda q: [old_lab], delay=0, use_ai=False, include_private=False)
+    assert not store["items"]
+    assert [c["ref"] for c in store["similar_past"]] == ["260339000001"]
+
+
+def test_ai_check_and_private_results(isolated_outputs, monkeypatch, tmp_path):
+    """The AI score replaces the keyword score; web results need the AI to call them a real request."""
+    monkeypatch.setattr(settings, "FOUND", tmp_path / "found")
+    monkeypatch.setenv("TENDER_TODAY", "2026-11-30")
+    gov = discovery.api_item({"reference_no": "261139099999", "name": "توريد أجهزة تدريبية لمعمل الميكاترونكس",
+                              "agency": "جامعة بيشة", "publish_date": "2026-11-30",
+                              "closes_at": "2026-12-20T09:59:00+03:00"})
+    web = {"web-1": {"id": "web-1", "ref": "web-1", "title": "RFQ: mechatronics training lab equipment",
+                     "snippet": "Private university in Riyadh invites suppliers", "url": "https://example.com/rfq",
+                     "source": "example.com", "sector": "unknown", "buyer": None, "published": None, "closes": None},
+           "web-2": {"id": "web-2", "ref": "web-2", "title": "Mechatronics lab opened at a college",
+                     "snippet": "News", "url": "https://example.com/news", "source": "example.com",
+                     "sector": "unknown", "buyer": None, "published": None, "closes": None}}
+    sent = []
+
+    def rater(items):
+        sent.extend(i["id"] for i in items)
+        return {"261139099999": {"match": 92, "opportunity": True, "sector": "government", "buyer": None,
+                                 "reason": "Mechatronics trainers for a university"},
+                "web-1": {"match": 88, "opportunity": True, "sector": "private", "buyer": "Private university",
+                          "reason": "RFQ for a mechatronics lab"},
+                "web-2": {"match": 90, "opportunity": False, "sector": "unknown", "buyer": None, "reason": "News"}}
+
+    store = discovery.discover(7, fetcher=lambda u: "<html></html>", searcher=lambda q: [gov], delay=0,
+                               web_searcher=lambda days: web, ai_rater=rater)
+    assert set(sent) == {"261139099999", "web-1", "web-2"}
+    assert store["items"]["261139099999"]["score"] == 92
+    assert store["items"]["web-1"]["sector"] == "private" and store["items"]["web-1"]["tier"] == "high"
+    assert store["items"]["web-2"]["tier"] == "low"  # not a request to buy
+    private = discovery.list_opportunities(sector="private")
+    assert [i["id"] for i in private] == ["web-1"]
+    assert [i["id"] for i in discovery.list_opportunities(sector="government")] == ["261139099999"]
+
+
+def test_ai_rate_parses_model_answer_and_survives_bad_output():
+    from ttecks_tender import ai_match
+    items = [{"id": "a", "title": "تجهيز معامل الميكاترونكس"}, {"id": "b", "title": "توريد أثاث"}]
+    answer = 'Here you go:\n[{"id": "a", "match": 97, "opportunity": true, "sector": "government", ' \
+             '"buyer": null, "reason": "Mechatronics lab fit-out"}, {"id": "b", "match": "x"}, {"id": "zzz", "match": 99}]'
+    out = ai_match.rate(items, ask=lambda prompt: answer, pause=0)
+    assert out == {"a": {"match": 97, "opportunity": True, "sector": "government", "buyer": None,
+                         "reason": "Mechatronics lab fit-out"}}
+    assert ai_match.rate(items, ask=lambda prompt: "sorry, no JSON", pause=0) == {}

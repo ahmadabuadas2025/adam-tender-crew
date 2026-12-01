@@ -53,6 +53,22 @@ minutes for 30 days, no AI) uses it three ways:
 Pages are read with a pause of about 1.5 s, as `robots.txt` allows. Keywords, search queries and
 the buyer list are all in `knowledge/tender_keywords.yaml`.
 
+**Private sector** (private universities, training centres, companies): with a free
+`SERPER_API_KEY` from [serper.dev](https://serper.dev) in `.env`, each search also runs about 8 web
+searches (Google results) for recent RFQs and tenders. Only result titles and snippets are used.
+Use the *Government / Private sector* filter on the Opportunities tab.
+
+**Match % and the AI check.** Every tender gets a keyword match %, and the list shows only those at
+**70 % or more** (100 % = fitting out a mechatronics or electrical lab for a university or technical
+institute). With *Check matches with AI* on, the plausible candidates (titles only, 20 per request)
+go to the first available model in `LLM_PROVIDERS`, which gives a match % and a one-line reason,
+and decides whether a web result is a real request to buy. A search uses about 1 to 5 model
+requests. Without a model key the keyword % is used. Closed tenders from the last two years that
+matched 70 %+ are shown below the list, to show which buyers run this kind of project.
+
+All outgoing POST requests go through `ttecks_tender/readonly_api.py`, which may only call the two
+read-only search APIs; the no-submit test enforces this.
+
 Not read automatically: Etimad (CAPTCHA), KSA Tenders Gate (its terms forbid automated extraction)
 and KAUST (its own supplier system). The Opportunities tab links to them under *Also check by hand*.
 Reference numbers are Etimad's; always confirm a tender on Etimad before acting on it.

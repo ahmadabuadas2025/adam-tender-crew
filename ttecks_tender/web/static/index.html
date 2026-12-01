@@ -44,16 +44,24 @@
             <button role="radio" data-days="7" aria-checked="true">7 days</button>
             <button role="radio" data-days="30" aria-checked="false">30 days</button>
           </div>
+          <label class="toggle"><input type="checkbox" id="opp-ai" checked> Check matches with AI</label>
+          <label class="toggle"><input type="checkbox" id="opp-private" checked> Include private sector</label>
           <button id="find" class="primary">Find opportunities</button>
         </div>
       </header>
       <div id="find-status" class="find-status" aria-live="polite"></div>
       <div class="opp-filters">
         <p id="opp-summary" class="muted"></p>
-        <label class="toggle"><input type="checkbox" id="opp-all"> Show less relevant</label>
+        <div class="seg sector" role="radiogroup" aria-label="Buyer">
+          <button role="radio" data-sector="all" aria-checked="true">All buyers</button>
+          <button role="radio" data-sector="government" aria-checked="false">Government</button>
+          <button role="radio" data-sector="private" aria-checked="false">Private sector</button>
+        </div>
+        <label class="toggle"><input type="checkbox" id="opp-all"> Also show 50–69 % matches</label>
         <label class="toggle"><input type="checkbox" id="opp-hidden"> Show hidden</label>
       </div>
       <ol id="opps" class="opps"></ol>
+      <section id="opp-past" class="opp-past" aria-live="polite"></section>
       <aside class="by-hand">
         <h2>Also check by hand</h2>
         <p class="muted">These sites do not allow automated reading, so the app links to them instead.</p>

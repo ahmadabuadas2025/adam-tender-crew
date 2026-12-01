@@ -36,17 +36,23 @@ def find(days: int = typer.Option(7, help="Published in the last 1, 7 or 30 days
     from . import discovery
     if days not in discovery.WINDOWS:
         con.print("Use --days 1, 7 or 30."); raise typer.Exit(1)
-    con.print(f"Searching tenders published in the last {days} day(s). The first 7/30-day search reads a few "
-              f"hundred public pages and can take several minutes; later searches reuse the cache.")
+    con.print(f"Searching tenders published in the last {days} day(s). This takes 1 to 3 minutes.")
     store = discovery.discover(days)
-    items = discovery.list_opportunities(min_tier="low" if show_all else "medium")
+    items = discovery.list_opportunities(min_tier="medium" if show_all else "high")
     t = Table(title=f"{len(items)} opportunities ({store['total_in_window']} tenders read)")
-    for col in ("Score", "Ref", "Title", "Buyer", "Published", "Closes"):
+    for col in ("Match", "Ref", "Title", "Buyer", "Published", "Closes"):
         t.add_column(col)
     for i in items[:60]:
-        t.add_row(f"{i['score']} {i['tier']}", i["ref"], (i.get("title") or "")[:60], (i.get("buyer") or "")[:30],
+        t.add_row(f"{i['score']}%", i["ref"], (i.get("title") or "")[:60], (i.get("buyer") or "")[:30],
                   str(i.get("published")), f"{i.get('closes')} ({i.get('days_left')}d)")
     con.print(t)
+    if not items:
+        con.print("No open tender matches T-TECKS's work 70 % or more right now.")
+    past = store.get("similar_past") or []
+    if past:
+        con.print(f"Closed tenders from the last two years that match (who buys this work): {len(past)}")
+        for c in past[:10]:
+            con.print(f"  {c['score']}%  {c.get('published')}  {(c.get('buyer') or '')[:30]}  {(c.get('title') or '')[:70]}")
     con.print("Run the crew on one: python -m ttecks_tender run --opportunity <Ref>")
 
 

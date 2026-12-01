@@ -209,6 +209,35 @@ search_queries:
   - laboratory
   - training equipment
 
+# Searched without the "open only" filter to show closed tenders from the last two years that match
+# 70 %+ (who buys what T-TECKS makes). About 1 second each.
+reference_queries:
+  - الميكاترونكس
+  - ميكاترونيكس
+  - تجهيز معامل
+  - معامل الكهرباء
+  - الهندسة الكهربائية
+  - التحكم الآلي
+  - الآلات الكهربائية
+  - التدريبية
+  - أجهزة تدريبية
+  - الهيدروليك
+  - الإلكترونيات
+  - الطاقة المتجددة
+
+# Private sector and other non-Etimad requests: web-search queries (needs SERPER_API_KEY in .env).
+# Each query uses one search credit. Only result titles and snippets are read, then the AI check
+# decides which are real requests to buy.
+private_queries:
+  - طلب عروض أسعار تجهيز معمل
+  - طلب عروض أسعار أجهزة تدريبية
+  - مناقصة تجهيز معامل جامعة
+  - طلب تقديم عروض معامل تدريب
+  - RFQ training equipment laboratory Saudi Arabia
+  - tender mechatronics lab equipment Saudi Arabia
+  - RFP technical training center lab equipment Saudi
+  - call for suppliers educational lab trainers Saudi Arabia
+
 # Words that say the tender is for teaching or training equipment, or a lab or workshop.
 training:
   - معمل
@@ -260,6 +289,18 @@ education_buyers:
   - academy
   - tvtc
 
+# Words that say a lab is being built or fitted out (T-TECKS's core job): +10 with a lab word.
+lab_build:
+  - تجهيز
+  - إنشاء
+  - تأسيس
+  - تطوير معامل
+  - تطوير معمل
+  - توريد وتركيب
+  - fit-out
+  - establish
+  - setup of
+
 supply:
   - توريد
   - تجهيز
@@ -281,7 +322,6 @@ off_topic:
   - معايرة
   - قطع غيار
   - مقاولات
-  - إنشاء
   - ترميم
   - أثاث
   - مواد غذائية
@@ -349,6 +389,29 @@ off_topic:
   - التعليم الإلكتروني
   - نظام إدارة التعلم
   - غرفة تبريد
+  - معامل القوة
+  - الاحتياطي
+  - انقطاع التيار
+  - توصيل الأجهزة
+  - الاتفاقية الإطارية
+  - معامل القدرة
+  - معامل قدرة
+  - power factor
+  - طاولات
+  - بنشات
+  - كراسي
+  - مستلزمات
+  - استهلاكية
+  - سحب الأبخرة
+  - أبخرة
+  - مبنى
+  - مباني
+  - ملاعب
+  - نقل وإعادة
+  - فك ونقل
+  - تكييف المباني
+  - furniture
+  - consumables
   - ثلاجات
   - catering
   - cleaning

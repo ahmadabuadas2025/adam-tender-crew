@@ -392,3 +392,18 @@ table.data tfoot td { font-weight: 600; border-bottom: 0; }
 .by-hand { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--rule); max-width: 70ch; }
 .by-hand h2 { font-size: var(--t-md); margin: 0 0 0.25rem; }
 .by-hand ul { margin: 0.5rem 0 0; padding-inline-start: 1.1rem; display: grid; gap: 0.35rem; }
+
+.opp-past { margin-top: 2rem; max-width: 80ch; }
+.opp-past h2 { font-size: var(--t-md); margin: 0 0 0.25rem; }
+.past { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
+.past li { display: grid; grid-template-columns: 3.5rem 1fr auto; gap: 0.1rem 0.75rem; padding: 0.5rem 0; border-bottom: 1px solid var(--rule-soft); align-items: baseline; }
+.past b { grid-row: span 2; color: var(--cobalt); font-variant-numeric: tabular-nums; }
+.past .p-title { font-family: var(--f-ar); }
+.past .p-meta { grid-column: 2; font-size: var(--t-xs); color: var(--ink-3); }
+.past a { grid-row: 1; grid-column: 3; font-size: var(--t-xs); }
+
+.o-sector { margin-inline-start: 0.5rem; font-size: var(--t-xs); color: var(--ink-3); }
+.o-ai { font-size: var(--t-sm); color: var(--ink-2); margin: 0.2rem 0; }
+.o-ai b { color: var(--cobalt); }
+.o-snippet { font-size: var(--t-xs); color: var(--ink-3); margin: 0.2rem 0; max-width: 70ch; }
+.opp-filters .seg.sector { margin-inline-start: auto; }

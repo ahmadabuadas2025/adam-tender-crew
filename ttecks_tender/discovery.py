@@ -30,7 +30,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from . import settings
+from . import readonly_api, settings
 from .events import RunLog
 
 WINDOWS = (1, 7, 30)
@@ -56,7 +56,7 @@ def keywords() -> dict:
     raw = settings.load_yaml("tender_keywords.yaml")
     terms = lambda xs: [(w, norm(w)) for w in xs or []]  # noqa: E731
     return {"families": {name: terms(ws) for name, ws in (raw.get("families") or {}).items()},
-            **{k: terms(raw.get(k)) for k in ("training", "education_buyers", "supply", "off_topic",
+            **{k: terms(raw.get(k)) for k in ("training", "education_buyers", "lab_build", "supply", "off_topic",
                                                 "science_medical", "good_activities")},
             "priority_families": set(raw.get("priority_families") or [])}
 
@@ -237,11 +237,11 @@ class SearchAPI:
                    "User-Agent": USER_AGENT}
         if self.session:
             headers["Mcp-Session-Id"] = self.session
-        req = urllib.request.Request(self.URL, data=json.dumps(body).encode(), headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=self.timeout) as r:
-            self._last = time.monotonic()
-            self.session = r.headers.get("Mcp-Session-Id") or self.session
-            raw, ctype = r.read().decode("utf-8", "replace"), r.headers.get("Content-Type") or ""
+        raw, resp_headers = readonly_api.query(self.URL, body, headers, timeout=self.timeout)
+        self._last = time.monotonic()
+        lower = {k.lower(): v for k, v in resp_headers.items()}
+        self.session = lower.get("mcp-session-id") or self.session
+        ctype = lower.get("content-type") or ""
         if notify:
             return None
         if "event-stream" in ctype:
@@ -256,12 +256,12 @@ class SearchAPI:
                                   "clientInfo": {"name": "ttecks-tender-desk", "version": "0.3"}})
         self._post("notifications/initialized", notify=True)
 
-    def search(self, query: str, limit: int = 20) -> list[dict]:
-        """Open tenders matching `query`, mapped to the same fields as a listing card."""
+    def search(self, query: str, limit: int = 20, open_only: bool = True) -> list[dict]:
+        """Tenders matching `query` (open ones only by default), mapped to the listing-card fields."""
         if self._n == 0:
             self.connect()
         res = self._post("tools/call", {"name": "search_tenders",
-                                        "arguments": {"query": query, "open_only": True, "limit": limit}})
+                                        "arguments": {"query": query, "open_only": open_only, "limit": limit}})
         data = res.get("structuredContent")
         if data is None:
             data = json.loads(next((c["text"] for c in res.get("content", []) if c.get("type") == "text"), "{}"))
@@ -278,32 +278,40 @@ def api_item(i: dict) -> dict:
 
 # ---------------------------------------------------------------- scoring
 def relevance(item: dict, kw: dict | None = None) -> tuple[int, list[str], list[str]]:
-    """Score 0-100 for T-TECKS training equipment. Returns (score, matched words, product families).
+    """How closely a tender matches T-TECKS's work, 0-100 %. Returns (score, matched words, families).
 
-    Strong (55+) needs both a training-lab word and a T-TECKS product family word. The site's own topic
-    tags are broad ("medical and laboratories"), so they are not scored.
+    100 % looks like "fit out a mechatronics / electrical lab for a university or technical college".
+    70 %+ needs a lab or training-equipment word AND a T-TECKS product family in the title, plus an
+    education buyer or a lab-building verb. Only the title and buyer are read for the topic: Etimad's
+    activity field is often wrong (lab trainers filed under "maintenance"), so it can only add points.
     """
     kw = kw or keywords()
-    blob = " " + norm(" ".join(str(item.get(k) or "") for k in ("title", "activity", "buyer"))) + " "
-    hits = lambda terms: [w.strip() for w, n in terms if n in blob]  # noqa: E731
+    title = " " + norm(str(item.get("title") or "")) + " "
+    who = " " + norm(" ".join(str(item.get(k) or "") for k in ("title", "buyer"))) + " "
+    hits = lambda terms, blob=title: [w.strip() for w, n in terms if n in blob]  # noqa: E731
     fams = {name: hits(terms) for name, terms in kw["families"].items()}
     fams = {k: v for k, v in fams.items() if v}
-    train, edu, sup = hits(kw["training"]), hits(kw["education_buyers"]), hits(kw["supply"])
-    off, sci = hits(kw["off_topic"]), hits(kw["science_medical"])
+    train, edu = hits(kw["training"]), hits(kw["education_buyers"], who)
+    build, sup = hits(kw["lab_build"]), hits(kw["supply"])
+    off, sci = hits(kw["off_topic"]), hits(kw["science_medical"], who)
     good_act = any(n in norm(item.get("activity") or "") for _, n in kw["good_activities"])
     priority = bool(edu) and any(f in kw.get("priority_families", ()) for f in fams)
-    score = (30 * bool(train) + (25 if fams else 0) + 10 * (len(fams) > 1) + 20 * bool(edu) + 10 * bool(sup)
-             + 10 * priority + 5 * good_act - 40 * bool(off) - 40 * bool(sci))
+    score = (30 * bool(train) + (25 if fams else 0) + 10 * (len(fams) > 1) + 20 * bool(edu)
+             + 10 * priority + 10 * bool(train and build) + 5 * bool(sup) + 5 * good_act
+             - 40 * bool(off) - 40 * bool(sci))
     if not train:
         score = min(score, 25)  # product words without any lab or training word: a normal purchase
     elif not fams:
-        score = min(score, 35 if edu else 25)  # a teaching lab, product unclear: "possible" for education buyers
-    words = list(dict.fromkeys(train + [w for ws in fams.values() for w in ws] + edu))
+        score = min(score, 45 if edu else 25)  # a teaching lab, but not clearly one T-TECKS equips
+    words = list(dict.fromkeys(build + train + [w for ws in fams.values() for w in ws] + edu))
     return max(0, min(100, score)), words, sorted(fams)
 
 
+STRONG = 70  # the person's bar: list only tenders that match T-TECKS's work this closely
+
+
 def tier(score: int) -> str:
-    return "high" if score >= 55 else "medium" if score >= 30 else "low"
+    return "high" if score >= STRONG else "medium" if score >= 50 else "low"
 
 
 def guess_buyer_type(buyer: str) -> str:
@@ -331,8 +339,9 @@ def save_store(store: dict) -> None:
 
 
 # ---------------------------------------------------------------- main
-def discover(days: int = 7, run: RunLog | None = None, fetcher=fetch, searcher=None,
-             delay: float = PAGE_DELAY_S) -> dict:
+def discover(days: int = 7, run: RunLog | None = None, fetcher=fetch, searcher=None, past_searcher=None,
+             delay: float = PAGE_DELAY_S, use_ai: bool = True, include_private: bool = True,
+             web_searcher=None, ai_rater=None) -> dict:
     """Find open tenders published in the last `days` (1, 7 or 30) that may fit T-TECKS, and score them.
 
     `searcher(query) -> list[card]` defaults to mnaqasat's public search API; tests pass a fake one.
@@ -344,8 +353,13 @@ def discover(days: int = 7, run: RunLog | None = None, fetcher=fetch, searcher=N
     today = settings.today()
     since = today - timedelta(days=days - 1)  # "last 1 day" = published today
     kw = keywords()
-    queries = settings.load_yaml("tender_keywords.yaml").get("search_queries") or []
-    searcher = searcher or SearchAPI().search
+    cfg = settings.load_yaml("tender_keywords.yaml")
+    queries = cfg.get("search_queries") or []
+    if searcher is None:  # the real API; tests pass fakes
+        api = SearchAPI()
+        searcher = api.search
+        past_searcher = past_searcher or (lambda q: api.search(q, open_only=False))
+    past_queries = cfg.get("reference_queries") or [] if past_searcher else []
     in_window = lambda c: bool(c.get("published")) and date.fromisoformat(c["published"]) >= since  # noqa: E731
     with run:
         run.active_agent = "scout"
@@ -439,38 +453,103 @@ def discover(days: int = 7, run: RunLog | None = None, fetcher=fetch, searcher=N
                 break
             time.sleep(delay)
 
+        # 4. Closed tenders from the last two years that match 70 %+: proof of who buys this work.
+        similar: dict[str, dict] = {}
+        for q in past_queries:
+            try:
+                cards = past_searcher(q)
+            except Exception:  # noqa: BLE001
+                continue
+            for c in cards:
+                pub = c.get("published")
+                if not pub or date.fromisoformat(pub) < today - timedelta(days=730) or c["id"] in found:
+                    continue
+                if c.get("closes") and date.fromisoformat(c["closes"]) >= today:
+                    continue  # still open: handled above
+                score, words, fams = relevance(c, kw)
+                if score >= STRONG:
+                    similar.setdefault(c["id"], c | {"score": score, "families": fams, "matched_words": words})
+        if past_queries:
+            run.emit("tool_result", f"Found {len(similar)} closed tenders from the last two years that match "
+                     f"T-TECKS's work", agent="scout", tool="search_tenders")
+
+        for c in found.values():
+            c.setdefault("sector", "government")  # every mnaqasat tender is an Etimad government tender
+
+        # 5. Private sector and other non-Etimad requests, through a web-search API (needs a key).
+        from . import ai_match, private_search
+        web: dict[str, dict] = {}
+        if include_private and (web_searcher or private_search.enabled()):
+            web = web_searcher(days) if web_searcher else private_search.search_all(days, run)
+            run.emit("tool_result", f"Web search found {len(web)} possible private-sector or other requests",
+                     agent="scout", tool="web_search")
+        elif include_private:
+            run.emit("tool_result", "Private-sector search skipped: add SERPER_API_KEY to .env to turn it on",
+                     agent="scout", tool="web_search")
+
+        # 6. Keyword score for everything, then the AI match check on the plausible ones.
+        pool = {oid: c for oid, c in found.items()
+                if not (c.get("closes") and date.fromisoformat(c["closes"]) < today)} | web
+        for c in pool.values():
+            score, words, fams = relevance(c, kw)
+            c.update(kw_score=score, score=score, matched_words=words, families=fams)
+        if use_ai and (ai_rater or ai_match.available()):
+            todo = [c for c in pool.values() if c["kw_score"] >= 40 or c["id"].startswith("web-")]
+            todo = sorted(todo, key=lambda c: -c["kw_score"])[:80]
+            rated = (ai_rater or (lambda xs: ai_match.rate(xs, run)))(todo) if todo else {}
+            for oid, r in rated.items():
+                c = pool[oid]
+                c.update(ai_match=r["match"], ai_reason=r["reason"], score=r["match"])
+                if oid.startswith("web-"):
+                    c["sector"] = r["sector"] if r["sector"] in ("government", "private") else "unknown"
+                    c["buyer"] = c.get("buyer") or r.get("buyer")
+                    if not r["opportunity"]:
+                        c["score"] = min(c["score"], 20)  # news, product pages, past awards
+            run.emit("tool_result", f"AI checked {len(rated)} of {len(todo)} candidates", agent="scout",
+                     tool="ai_match")
+        elif use_ai:
+            run.emit("tool_result", "AI check skipped: no model key in .env; keyword scores are used",
+                     agent="scout", tool="ai_match")
+        # Web results the AI could not check stay off the list unless the keywords are sure.
+        pool = {k: v for k, v in pool.items() if not k.startswith("web-") or "ai_match" in v or v["score"] >= STRONG}
+
         old = load_store().get("items", {})
         items: dict[str, dict] = {}
-        for oid, c in found.items():
-            if c.get("closes") and date.fromisoformat(c["closes"]) < today:
-                continue
-            score, words, fams = relevance(c, kw)
+        for oid, c in pool.items():
             prev = old.get(oid, {})
-            c.update(score=score, tier=tier(score), matched_words=words, families=fams,
+            score = c["score"]
+            c.update(tier=tier(score),
                      found_at=prev.get("found_at", _now_iso()),
                      days_left=(date.fromisoformat(c["closes"]) - today).days if c.get("closes") else None,
                      status=prev.get("status", "new"), run_id=prev.get("run_id"), inbox_file=prev.get("inbox_file"))
             items[oid] = c
         store = {"updated": _now_iso(), "days": days, "since": since.isoformat(), "queries": len(queries),
-                 "total_in_window": len(items), "items": items}
+                 "total_in_window": len(items), "items": items, "ai": any("ai_match" in i for i in items.values()),
+                 "private": bool(web) or (include_private and private_search.enabled()),
+                 "similar_past": sorted(similar.values(), key=lambda c: c["published"], reverse=True)[:40]}
         save_store(store)
         counts = {t: sum(1 for i in items.values() if i["tier"] == t) for t in ("high", "medium", "low")}
-        msg = (f"Checked {len(items)} open tenders from the last {days} day(s): {counts['high']} strong fit, "
-               f"{counts['medium']} possible.")
+        msg = (f"Checked {len(items)} open tenders from the last {days} day(s): {counts['high']} match T-TECKS's "
+               f"work 70 % or more.")
         run.emit("agent_finished", msg, agent="scout", stamp=f"{counts['high'] + counts['medium']} relevant",
                  tone="ok" if counts["high"] else "warn", output={"counts": counts, "days": days, "read": len(items)})
         run.emit("run_finished", msg, status="done", counts=counts)
     return store | {"run_id": run.run_id}
 
 
-def list_opportunities(include_hidden: bool = False, min_tier: str = "medium") -> list[dict]:
-    """Saved opportunities, re-scored with the current keyword list so edits apply without a new search."""
+def list_opportunities(include_hidden: bool = False, min_tier: str = "high", sector: str = "all") -> list[dict]:
+    """Saved opportunities. Keyword-only ones are re-scored with the current keyword list; AI-checked ones
+    keep the AI's match."""
     order = {"high": 0, "medium": 1, "low": 2}
     kw = keywords()
     items = []
     for i in load_store().get("items", {}).values():
-        score, words, fams = relevance(i, kw)
-        i = i | {"score": score, "tier": tier(score), "matched_words": words, "families": fams}
+        if "ai_match" not in i:
+            score, words, fams = relevance(i, kw)
+            i = i | {"score": score, "kw_score": score, "matched_words": words, "families": fams}
+        i = i | {"tier": tier(i["score"])}
+        if sector != "all" and i.get("sector", "government") != sector:
+            continue
         if (include_hidden or i.get("status") != "hidden") and order[i["tier"]] <= order[min_tier]:
             items.append(i)
     return sorted(items, key=lambda i: (order[i["tier"]], -(i.get("score") or 0), i.get("closes") or "9999"))
@@ -502,7 +581,12 @@ def to_inbox(oid: str, fetcher=fetch) -> Path:
     lines = [f"# {item.get('title') or 'Tender'}", "",
              f"**Buyer:** {item.get('buyer') or 'Not stated in the listing'}",
              f"**Buyer type:** {guess_buyer_type(item.get('buyer') or '')}",
-             f"**Reference:** {item['ref']} (Etimad reference number)",
+             (f"**Reference:** {item['ref']} (Etimad reference number)" if item.get("sector") == "government"
+              and not item["id"].startswith("web-") else
+              f"**Reference:** none (web search result; confirm the request with the buyer)"),
+             f"**Sector:** {item.get('sector') or 'unknown'}",
+             f"**AI match:** {item['ai_match']}% ({item.get('ai_reason')})" if item.get("ai_match") is not None
+             else f"**Keyword match:** {item.get('score')}%",
              f"**Title:** {item.get('title') or ''}",
              f"**Source:** {item['source']} public listing of an Etimad tender",
              f"**Source URL:** {item['url']}",
@@ -516,7 +600,7 @@ def to_inbox(oid: str, fetcher=fetch) -> Path:
              "This file was created from a public listing found by the opportunity search. It is a summary, "
              "not the full tender documents: requested items, quantities and conditions must be confirmed from "
              "the documents bought on Etimad.", "",
-             "## Listing text", "", (item.get("excerpt") or "").strip(), ""]
+             "## Listing text", "", (item.get("excerpt") or item.get("snippet") or "").strip(), ""]
     path = settings.INBOX / name
     path.write_text("\n".join(lines), encoding="utf-8")
     set_status(oid, "run", inbox_file=name)

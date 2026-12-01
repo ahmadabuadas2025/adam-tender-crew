@@ -16,7 +16,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .. import approval, discovery, events, settings
+from .. import ai_match, private_search, approval, discovery, events, settings
 from ..package import PACKAGE_FILES
 
 STATIC = Path(__file__).parent / "static"
@@ -122,20 +122,25 @@ def start_discover(payload: dict = Body(...)) -> dict:
     if busy:
         return {"run_id": busy[0], "already_running": True}
     run = events.RunLog("discover", label=f"Opportunity search, last {days} day{'s' if days > 1 else ''}")
-    return _background(run, lambda: discovery.discover(days, run=run))
+    use_ai, private = bool(payload.get("ai", True)), bool(payload.get("private", True))
+    return _background(run, lambda: discovery.discover(days, run=run, use_ai=use_ai, include_private=private))
 
 
 @app.get("/api/opportunities")
-def opportunities(tier: str = "medium", hidden: bool = False) -> dict:
+def opportunities(tier: str = "high", hidden: bool = False, sector: str = "all") -> dict:
     store = discovery.load_store()
-    items = discovery.list_opportunities(include_hidden=hidden, min_tier=tier if tier in ("high", "medium", "low") else "medium")
+    items = discovery.list_opportunities(include_hidden=hidden, min_tier=tier if tier in ("high", "medium", "low") else "high",
+                                          sector=sector if sector in ("government", "private", "unknown") else "all")
     for i in items:
         i.pop("excerpt", None)
         if i.get("closes"):
             from datetime import date as _d
             i["days_left"] = (_d.fromisoformat(i["closes"]) - settings.today()).days
     return {"updated": store.get("updated"), "days": store.get("days"), "since": store.get("since"),
-            "total_in_window": store.get("total_in_window"), "items": items}
+            "total_in_window": store.get("total_in_window"), "items": items,
+            "similar_past": store.get("similar_past") or [], "ai": store.get("ai", False),
+            "private": store.get("private", False),
+            "can_ai": ai_match.available(), "can_private": private_search.enabled()}
 
 
 @app.post("/api/opportunities/{oid}/hide")
